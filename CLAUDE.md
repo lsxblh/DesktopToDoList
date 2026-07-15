@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目状态
 
-**尚未初始化代码** —— 目录为空,方案已敲定,等待搭建。本文件记录的是**已确认的设计决策**,供后续实例直接照此动手,不要再重新征询这些已定项。
+**尚未初始化代码** —— 仅有本文件、`.gitignore` 与 `docs/agents/` 配置,尚无任何源码(`.cs`/`.csproj`/`.xaml`)。方案已敲定,等待搭建。本文件记录的是**已确认的设计决策**,供后续实例直接照此动手,不要再重新征询这些已定项。代码搭起来后应重跑 `/init`,补上真实的项目结构与入口文件。
 
 ## 项目目标
 
@@ -60,3 +60,17 @@ DOTNET="C:\Program Files\dotnet\dotnet.exe"
 - 不自动 commit/push,除非用户明确要求
 - 红线操作(删文件、改注册表启动项、公开发布)即使在 auto-accept 下也需确认
 - 装/改本机工具属需确认操作(本项目的 .NET SDK 已装好,勿重复安装)
+
+## Agent skills
+
+### Issue tracker
+
+issue/工单以本地 markdown 文件存于仓库内 `.scratch/<feature>/`(无远程,单人项目)。See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+5 个中文标签:待评估 / 待补充信息 / 可自动处理 / 待人工处理 / 不予处理。See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+单一上下文(根目录 `CONTEXT.md` + `docs/adr/`)。See `docs/agents/domain.md`.
