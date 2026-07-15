@@ -4,7 +4,26 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目状态
 
-**尚未初始化代码** —— 仅有本文件、`.gitignore` 与 `docs/agents/` 配置,尚无任何源码(`.cs`/`.csproj`/`.xaml`)。方案已敲定,等待搭建。本文件记录的是**已确认的设计决策**,供后续实例直接照此动手,不要再重新征询这些已定项。代码搭起来后应重跑 `/init`,补上真实的项目结构与入口文件。
+**WPF 骨架已初始化,尚未写业务代码**。设计已完整敲定并落档:领域模型(`CONTEXT.md`)、决策(`docs/adr/`)、首版 PRD 与工单拆分(`.scratch/desktop-todo-mvp/`)。下一步按工单 T1 开始实现。本文件与这些设计文档记录的是**已确认的决策**,供后续实例直接照此动手,不要再重新征询这些已定项。
+
+## 项目结构
+
+```
+DesktopToDoList.sln               # 解决方案
+src/DesktopToDoList/              # WPF 主项目 (net8.0-windows)
+  App.xaml(.cs) / MainWindow.xaml(.cs)
+CONTEXT.md                        # 领域术语单一事实源(实现命名一律遵此)
+docs/adr/                         # 架构决策记录
+  0001-desktop-widget-not-topmost.md   # 桌面小组件(贴 WorkerW)而非置顶
+  0002-single-json-atomic-write.md     # 单 JSON 文件 + 原子写
+  0003-anthropic-brand-styling.md      # Anthropic 品牌视觉
+.scratch/desktop-todo-mvp/       # 本地 issue tracker
+  PRD.md                          # 首版规格(34 条 user story)
+  tickets.md                      # 8 个垂直切片工单(T1 为根,从 frontier 开工)
+docs/agents/                     # skill 配置(issue-tracker / triage / domain)
+```
+
+`src/` 布局是为将来加测试项目预留。测试接缝 = 应用服务层(见 PRD)。
 
 ## 项目目标
 
@@ -22,7 +41,7 @@ Windows 桌面便签式待办应用。核心场景:随手记"学习中发现的�
 | 纯待办列表(增/删/勾选) | ❌ 分类 / 标签(用户明确不要) |
 | 已完成事项归档区 | ❌ 云同步 / 多设备 |
 | 开机自启 | ❌ 数据库 |
-| 窗口置顶 | ❌ 提醒/截止时间(暂不做) |
+| 桌面小组件(贴桌面壁纸层,非置顶) | ❌ 提醒/截止时间(暂不做) |
 
 超出此范围的功能,动手前先问用户,不要自行扩张。
 
@@ -33,17 +52,14 @@ Windows 桌面便签式待办应用。核心场景:随手记"学习中发现的�
 ```bash
 DOTNET="C:\Program Files\dotnet\dotnet.exe"
 
-# 新建项目(项目名待定,示例 DesktopToDoList)
-"$DOTNET" new wpf -n DesktopToDoList
-
 # 构建
 "$DOTNET" build -c Release
 
 # 运行
-"$DOTNET" run --project <csproj>
+"$DOTNET" run --project src/DesktopToDoList/DesktopToDoList.csproj
 
 # 打包成单文件 exe(便签要能直接双击运行、免装 SDK)
-"$DOTNET" publish -c Release -r win-x64 --self-contained false /p:PublishSingleFile=true
+"$DOTNET" publish src/DesktopToDoList/DesktopToDoList.csproj -c Release -r win-x64 --self-contained false /p:PublishSingleFile=true
 ```
 
 **构建后务必收尾**:`dotnet build` 会留下常驻的 MSBuild/VBCSCompiler 进程锁住 `bin`/`obj` 目录,导致后续删除/清理报"文件被占用"。清理前先 `"$DOTNET" build-server shutdown`。
@@ -51,8 +67,8 @@ DOTNET="C:\Program Files\dotnet\dotnet.exe"
 ## 关键实现约定
 
 - **开机自启**:写注册表 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`(用户级,免管理员权限),不要用启动文件夹或计划任务。修改注册表启动项属敏感操作,实现时向用户说明。
-- **窗口置顶**:`Topmost="True"`;考虑便签常驻,评估去掉标准标题栏做自定义拖动。
-- **数据文件**:JSON 存到 `%APPDATA%` 下的应用专属目录,不要存在 exe 同级(单文件发布时可能是临时解压目录)。每次写入前留意并发/中断导致的文件损坏。
+- **桌面小组件形态**(ADR-0001,已推翻早期的"窗口置顶"设想):窗口贴附桌面壁纸层 WorkerW(Win32 非官方手法,`SendMessageTimeout`+`SetParent`),**不用 `Topmost`**;无边框自绘,顶栏仅一条极窄拖动条,退出/自启开关走右键菜单。WorkerW 手法在 Windows 大版本更新后可能失效。
+- **数据文件**:JSON 存到 `%APPDATA%` 下的应用专属目录,不要存在 exe 同级(单文件发布时可能是临时解压目录)。写入用临时文件 + flush + 原子重命名替换(ADR-0002),防写入中断损坏。
 
 ## 本仓库红线(继承自工作区约定)
 
@@ -74,3 +90,10 @@ issue/工单以本地 markdown 文件存于仓库内 `.scratch/<feature>/`(无�
 ### Domain docs
 
 单一上下文(根目录 `CONTEXT.md` + `docs/adr/`)。See `docs/agents/domain.md`.
+
+### 设计文档索引(动手前先读)
+
+- `CONTEXT.md` —— 领域术语,实现/工单命名一律遵此,勿漂移到被规避的同义词
+- `docs/adr/0001~0003` —— 桌面小组件 / 单文件原子写 / Anthropic 视觉,三项核心决策
+- `.scratch/desktop-todo-mvp/PRD.md` —— 首版规格与测试决策
+- `.scratch/desktop-todo-mvp/tickets.md` —— 8 个工单,从 frontier(当前为 T1)开工,每单前 `/clear` 独占上下文
