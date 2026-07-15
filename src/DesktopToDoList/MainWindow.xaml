@@ -5,18 +5,34 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:DesktopToDoList"
         mc:Ignorable="d"
-        Title="待办便签" Height="450" Width="320">
+        Title="待办便签" Height="450" Width="320"
+        Background="{StaticResource BackgroundBrush}"
+        Foreground="{StaticResource TextBrush}"
+        FontFamily="{StaticResource BodyFontFamily}"
+        TextOptions.TextFormattingMode="Ideal">
     <DockPanel Margin="8">
         <TextBox x:Name="InputBox"
                  DockPanel.Dock="Top"
                  KeyDown="InputBox_KeyDown"
                  Margin="0,0,0,8"
-                 Padding="4"
+                 Padding="6,4"
+                 Background="{StaticResource BackgroundBrush}"
+                 Foreground="{StaticResource TextBrush}"
+                 CaretBrush="{StaticResource AccentBrush}"
+                 BorderBrush="{StaticResource LightGrayBrush}"
+                 BorderThickness="1"
+                 FontFamily="{StaticResource BodyFontFamily}"
                  ToolTip="输入一句话，回车添加" />
-        <ListBox ItemsSource="{Binding OpenItems}">
+        <ListBox ItemsSource="{Binding OpenItems}"
+                 Background="Transparent"
+                 BorderThickness="0">
             <ListBox.ItemTemplate>
                 <DataTemplate>
-                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Padding="2" />
+                    <TextBlock Text="{Binding Text}"
+                               TextWrapping="Wrap"
+                               Padding="2"
+                               Foreground="{StaticResource TextBrush}"
+                               FontFamily="{StaticResource BodyFontFamily}" />
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
