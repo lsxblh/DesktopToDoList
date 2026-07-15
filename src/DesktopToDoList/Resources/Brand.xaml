@@ -36,4 +36,37 @@
     <FontFamily x:Key="HeadingFontFamily">Poppins, Arial</FontFamily>
     <FontFamily x:Key="BodyFontFamily">Lora, Georgia</FontFamily>
 
+    <!-- 条目列表项样式:自绘极简模板,让选中/悬停走品牌浅灰而非系统蓝高亮。
+         必须自定义 ControlTemplate 而非仅用触发器改 Background——WPF 默认
+         ListBoxItem 模板把选中色硬绑系统色,外部触发器在部分主题下会被盖掉。
+         主挂件与将来的归档窗口(T4)共用此样式,保证列表观感一致。 -->
+    <Style x:Key="BrandListBoxItemStyle" TargetType="ListBoxItem">
+        <Setter Property="Padding" Value="4,3" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            Padding="{TemplateBinding Padding}"
+                            CornerRadius="3"
+                            SnapsToDevicePixels="True">
+                        <ContentPresenter />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background"
+                                    Value="{StaticResource LightGrayBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Bd" Property="Background"
+                                    Value="{StaticResource LightGrayBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
 </ResourceDictionary>

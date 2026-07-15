@@ -25,7 +25,8 @@
                  ToolTip="输入一句话，回车添加" />
         <ListBox ItemsSource="{Binding OpenItems}"
                  Background="Transparent"
-                 BorderThickness="0">
+                 BorderThickness="0"
+                 ItemContainerStyle="{StaticResource BrandListBoxItemStyle}">
             <ListBox.ItemTemplate>
                 <DataTemplate>
                     <TextBlock Text="{Binding Text}"
