@@ -4,14 +4,24 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目状态
 
-**WPF 骨架已初始化,尚未写业务代码**。设计已完整敲定并落档:领域模型(`CONTEXT.md`)、决策(`docs/adr/`)、首版 PRD 与工单拆分(`.scratch/desktop-todo-mvp/`)。下一步按工单 T1 开始实现。本文件与这些设计文档记录的是**已确认的决策**,供后续实例直接照此动手,不要再重新征询这些已定项。
+**T1（全套骨架）已完成**（commit `e32126b`）。整条管线已立起:领域模型 → 存储 → 应用服务层 → xUnit 测试 → 基础 UI，输入回车加条目、原子写持久化、重启恢复均已可用。设计已完整敲定并落档:领域模型(`CONTEXT.md`)、决策(`docs/adr/`)、首版 PRD 与工单拆分(`.scratch/desktop-todo-mvp/`)。下一步 T2–T6 已解除阻塞、可并行推进（依赖图见 `tickets.md`，每单前 `/clear` 独占上下文）。本文件与这些设计文档记录的是**已确认的决策**,供后续实例直接照此动手,不要再重新征询这些已定项。
 
 ## 项目结构
 
 ```
-DesktopToDoList.sln               # 解决方案
-src/DesktopToDoList/              # WPF 主项目 (net8.0-windows)
-  App.xaml(.cs) / MainWindow.xaml(.cs)
+DesktopToDoList.sln               # 解决方案(3 个项目)
+src/DesktopToDoList.Core/         # 平台无关核心库 (net8.0, 无 WPF 依赖)
+  Model/                          # 领域模型 Item/ItemStatus/AppState/WindowState/Settings
+  Storage/                        # IStateStore 接口 + JsonStateStore(单文件原子写)
+  Services/                       # TodoService 应用服务层(唯一测试接缝)
+src/DesktopToDoList/              # WPF 主项目 (net8.0-windows), 引用 Core
+  App.xaml(.cs)                   # 启动装配:建 store→service→viewModel→window
+  MainWindow.xaml(.cs)            # 主挂件 UI(输入框 + 未解决列表)
+  MainViewModel.cs                # 绑定层,包 TodoService
+tests/DesktopToDoList.Core.Tests/ # xUnit 测试项目(引用 Core)
+  Fakes/FakeStateStore.cs         # 内存 fake 存储
+  TodoServiceTests.cs             # 服务层行为测试
+  JsonStateStoreTests.cs          # 存储往返 + 降级测试
 CONTEXT.md                        # 领域术语单一事实源(实现命名一律遵此)
 docs/adr/                         # 架构决策记录
   0001-desktop-widget-not-topmost.md   # 桌面小组件(贴 WorkerW)而非置顶
@@ -19,11 +29,11 @@ docs/adr/                         # 架构决策记录
   0003-anthropic-brand-styling.md      # Anthropic 品牌视觉
 .scratch/desktop-todo-mvp/       # 本地 issue tracker
   PRD.md                          # 首版规格(34 条 user story)
-  tickets.md                      # 8 个垂直切片工单(T1 为根,从 frontier 开工)
+  tickets.md                      # 8 个垂直切片工单(T1 已完成, T2–T6 可并行)
 docs/agents/                     # skill 配置(issue-tracker / triage / domain)
 ```
 
-`src/` 布局是为将来加测试项目预留。测试接缝 = 应用服务层(见 PRD)。
+**架构分层**:平台无关的领域模型/服务层/存储在 `DesktopToDoList.Core`(可被测试直接引用、不依赖 WPF);平台副作用(注册表自启、WorkerW 贴附)将来实现在 WPF 项目里、经接口注入服务层。**测试接缝 = 应用服务层 `TodoService`**(见 PRD);UI 不写自动化测试。
 
 ## 项目目标
 
@@ -52,8 +62,11 @@ Windows 桌面便签式待办应用。核心场景:随手记"学习中发现的�
 ```bash
 DOTNET="C:\Program Files\dotnet\dotnet.exe"
 
-# 构建
+# 构建整个解决方案(Core + WPF + 测试)
 "$DOTNET" build -c Release
+
+# 跑测试(测试项目为 net8.0, 不依赖 Windows Desktop 运行时)
+"$DOTNET" test
 
 # 运行
 "$DOTNET" run --project src/DesktopToDoList/DesktopToDoList.csproj
@@ -96,4 +109,4 @@ issue/工单以本地 markdown 文件存于仓库内 `.scratch/<feature>/`(无�
 - `CONTEXT.md` —— 领域术语,实现/工单命名一律遵此,勿漂移到被规避的同义词
 - `docs/adr/0001~0003` —— 桌面小组件 / 单文件原子写 / Anthropic 视觉,三项核心决策
 - `.scratch/desktop-todo-mvp/PRD.md` —— 首版规格与测试决策
-- `.scratch/desktop-todo-mvp/tickets.md` —— 8 个工单,从 frontier(当前为 T1)开工,每单前 `/clear` 独占上下文
+- `.scratch/desktop-todo-mvp/tickets.md` —— 8 个工单,T1 已完成,T2–T6 可并行,每单前 `/clear` 独占上下文
