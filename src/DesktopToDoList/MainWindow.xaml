@@ -1,12 +1,24 @@
-﻿<Window x:Class="DesktopToDoList.MainWindow"
+<Window x:Class="DesktopToDoList.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:DesktopToDoList"
         mc:Ignorable="d"
-        Title="MainWindow" Height="450" Width="800">
-    <Grid>
-
-    </Grid>
+        Title="待办便签" Height="450" Width="320">
+    <DockPanel Margin="8">
+        <TextBox x:Name="InputBox"
+                 DockPanel.Dock="Top"
+                 KeyDown="InputBox_KeyDown"
+                 Margin="0,0,0,8"
+                 Padding="4"
+                 ToolTip="输入一句话，回车添加" />
+        <ListBox ItemsSource="{Binding OpenItems}">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Padding="2" />
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
 </Window>
