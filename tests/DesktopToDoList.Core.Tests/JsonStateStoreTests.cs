@@ -44,6 +44,22 @@ public class JsonStateStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_JsonWithNullSections_ReturnsUsableStateWithoutThrowing()
+    {
+        // 用户手改文件或外部工具可能写出显式 null 段。System.Text.Json 会用 null
+        // 覆盖属性默认值，若不设防，后续访问 Items/Window/Settings 会 NRE。
+        File.WriteAllText(_path, "{ \"Items\": null, \"Window\": null, \"Settings\": null }");
+        var store = new JsonStateStore(_path);
+
+        var state = store.Load();
+
+        Assert.NotNull(state.Items);
+        Assert.Empty(state.Items);
+        Assert.NotNull(state.Window);
+        Assert.NotNull(state.Settings);
+    }
+
+    [Fact]
     public void SaveThenLoad_RoundTripsItems()
     {
         var store = new JsonStateStore(_path);

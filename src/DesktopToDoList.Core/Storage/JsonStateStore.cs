@@ -33,7 +33,14 @@ public sealed class JsonStateStore : IStateStore
             }
 
             var json = File.ReadAllText(_filePath);
-            return JsonSerializer.Deserialize<AppState>(json, Options) ?? new AppState();
+            var state = JsonSerializer.Deserialize<AppState>(json, Options) ?? new AppState();
+
+            // System.Text.Json 会用 JSON 里的显式 null 覆盖属性默认值。兜底各段，
+            // 否则手改/损坏文件里的 "Items": null 会让下游访问时 NRE（违反降级承诺）。
+            state.Items ??= new List<Item>();
+            state.Window ??= new WindowState();
+            state.Settings ??= new Settings();
+            return state;
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
