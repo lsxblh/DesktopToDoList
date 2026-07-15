@@ -1,0 +1,21 @@
+# .NET build output
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+*.user
+
+# Publish output
+publish/
+*.dll
+*.exe
+
+# Rider / VS
+.vs/
+.idea/
+
+# 本地便签数据(测试时可能落在项目内,不入库)
+data/
+*.local.json
