@@ -20,4 +20,10 @@ public sealed class Item
     /// 新增插入顶部（更小的次序值），拖拽重排更新此值。
     /// </summary>
     public double Order { get; set; }
+
+    /// <summary>
+    /// 解决时间（勾选为已解决时记下）。归档区按此降序显示——最近解决的在最上。
+    /// 未解决时为 null；从归档恢复为未解决时清回 null。
+    /// </summary>
+    public DateTime? ResolvedAt { get; set; }
 }

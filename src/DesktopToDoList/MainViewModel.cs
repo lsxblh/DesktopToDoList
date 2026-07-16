@@ -16,11 +16,15 @@ public sealed class MainViewModel
     {
         _service = service;
         OpenItems = new ObservableCollection<Item>();
-        RefreshOpenItems();
+        ResolvedItems = new ObservableCollection<Item>();
+        Refresh();
     }
 
-    /// <summary>绑定到列表的未解决条目（顶部在前）。</summary>
+    /// <summary>绑定到主列表的未解决条目（顶部在前）。</summary>
     public ObservableCollection<Item> OpenItems { get; }
+
+    /// <summary>绑定到归档窗口的已解决条目（最近解决在最上）。</summary>
+    public ObservableCollection<Item> ResolvedItems { get; }
 
     /// <summary>启动时的挂件位置 X；null = 从未定位过，窗口自行决定初始位置。</summary>
     public double? WindowX => _service.WindowX;
@@ -46,16 +50,36 @@ public sealed class MainViewModel
             return false;
         }
 
-        RefreshOpenItems();
+        Refresh();
         return true;
     }
 
-    private void RefreshOpenItems()
+    /// <summary>勾选一条为已解决，它随即离开主列表进入归档区。</summary>
+    public void ResolveItem(Item item)
+    {
+        _service.ResolveItem(item.Id);
+        Refresh();
+    }
+
+    /// <summary>从归档区恢复一条为未解决，它重回主列表顶部。</summary>
+    public void RestoreItem(Item item)
+    {
+        _service.RestoreItem(item.Id);
+        Refresh();
+    }
+
+    private void Refresh()
     {
         OpenItems.Clear();
         foreach (var item in _service.OpenItems)
         {
             OpenItems.Add(item);
+        }
+
+        ResolvedItems.Clear();
+        foreach (var item in _service.ResolvedItems)
+        {
+            ResolvedItems.Add(item);
         }
     }
 }

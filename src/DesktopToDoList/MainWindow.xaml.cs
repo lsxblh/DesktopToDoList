@@ -76,6 +76,32 @@ public partial class MainWindow : Window
         Application.Current.Shutdown();
     }
 
+    private ArchiveWindow? _archiveWindow;
+
+    private void ArchiveMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        // 复用同一 ViewModel，保证主/归档两窗状态同步；已开则激活，不重复开。
+        if (_archiveWindow is null)
+        {
+            _archiveWindow = new ArchiveWindow(_viewModel) { Owner = this };
+            _archiveWindow.Closed += (_, _) => _archiveWindow = null;
+            _archiveWindow.Show();
+        }
+        else
+        {
+            _archiveWindow.Activate();
+        }
+    }
+
+    private void ItemCheckBox_Checked(object sender, RoutedEventArgs e)
+    {
+        // 勾选即视为已解决、自动进归档区（US 7/8）。
+        if (sender is FrameworkElement { DataContext: Core.Model.Item item })
+        {
+            _viewModel.ResolveItem(item);
+        }
+    }
+
     private void InputBox_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter)

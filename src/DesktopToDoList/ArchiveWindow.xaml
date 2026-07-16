@@ -1,0 +1,51 @@
+<Window x:Class="DesktopToDoList.ArchiveWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:DesktopToDoList"
+        mc:Ignorable="d"
+        Title="归档区"
+        Width="320" Height="420"
+        ShowInTaskbar="False"
+        Background="{StaticResource BackgroundBrush}"
+        Foreground="{StaticResource TextBrush}"
+        FontFamily="{StaticResource BodyFontFamily}"
+        TextOptions.TextFormattingMode="Ideal">
+    <DockPanel Margin="10">
+        <TextBlock DockPanel.Dock="Top"
+                   Text="归档区（已解决）"
+                   FontFamily="{StaticResource HeadingFontFamily}"
+                   FontSize="15"
+                   Foreground="{StaticResource TextBrush}"
+                   Margin="0,0,0,8" />
+        <!-- 已解决条目按解决时间降序；每项带「恢复」按钮，恢复后重回主列表。 -->
+        <ListBox ItemsSource="{Binding ResolvedItems}"
+                 Background="Transparent"
+                 BorderThickness="0"
+                 ItemContainerStyle="{StaticResource BrandListBoxItemStyle}">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <DockPanel LastChildFill="True">
+                        <Button DockPanel.Dock="Right"
+                                Content="恢复"
+                                Click="RestoreButton_Click"
+                                Padding="8,2"
+                                Margin="6,0,0,0"
+                                VerticalAlignment="Center"
+                                Background="{StaticResource LightGrayBrush}"
+                                Foreground="{StaticResource TextBrush}"
+                                BorderThickness="0"
+                                ToolTip="恢复为未解决，重回主列表" />
+                        <TextBlock Text="{Binding Text}"
+                                   TextWrapping="Wrap"
+                                   Padding="2"
+                                   VerticalAlignment="Center"
+                                   Foreground="{StaticResource TextBrush}"
+                                   FontFamily="{StaticResource BodyFontFamily}" />
+                    </DockPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</Window>

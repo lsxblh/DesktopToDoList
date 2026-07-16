@@ -25,6 +25,13 @@ public sealed class TodoService
             .OrderBy(i => i.Order)
             .ToList();
 
+    /// <summary>已解决条目（归档区），按解决时间降序——最近解决的在最上。</summary>
+    public IReadOnlyList<Item> ResolvedItems =>
+        _state.Items
+            .Where(i => i.Status == ItemStatus.Resolved)
+            .OrderByDescending(i => i.ResolvedAt)
+            .ToList();
+
     /// <summary>持久化的挂件位置 X；null = 从未定位过，UI 自行决定初始位置。</summary>
     public double? WindowX => _state.Window.X;
 
@@ -86,5 +93,41 @@ public sealed class TodoService
         _state.Items.Add(item);
         Save();
         return item;
+    }
+
+    /// <summary>
+    /// 勾选一个条目为已解决：置 Resolved、记下解决时间，它随即离开未解决列表进入归档区。
+    /// 未知 id 或已是已解决则无操作、不持久化。变更后持久化。
+    /// </summary>
+    public void ResolveItem(Guid id)
+    {
+        var item = _state.Items.FirstOrDefault(i => i.Id == id && i.Status == ItemStatus.Open);
+        if (item is null)
+        {
+            return;
+        }
+
+        item.Status = ItemStatus.Resolved;
+        item.ResolvedAt = DateTime.Now;
+        Save();
+    }
+
+    /// <summary>
+    /// 从归档区恢复一个条目为未解决：清回 Open、清空解决时间，并重排到未解决列表顶部
+    /// （与新增行为一致，见工单决策）。未知 id 或本就未解决则无操作、不持久化。变更后持久化。
+    /// </summary>
+    public void RestoreItem(Guid id)
+    {
+        var item = _state.Items.FirstOrDefault(i => i.Id == id && i.Status == ItemStatus.Resolved);
+        if (item is null)
+        {
+            return;
+        }
+
+        var minOrder = _state.Items.Min(i => i.Order);
+        item.Status = ItemStatus.Open;
+        item.ResolvedAt = null;
+        item.Order = minOrder - 1.0;
+        Save();
     }
 }

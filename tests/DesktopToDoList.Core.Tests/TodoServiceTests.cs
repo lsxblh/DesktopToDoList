@@ -193,4 +193,136 @@ public class TodoServiceTests
         Assert.Equal(500.0, service.SettledWidth);
         Assert.Equal(700.0, service.SettledHeight);
     }
+
+    // ---- T4 勾选归档 + 恢复 ----
+
+    [Fact]
+    public void ResolveItem_MovesItemOutOfOpenList()
+    {
+        var service = NewService(out _);
+        var item = service.AddItem("搞懂 async")!;
+
+        service.ResolveItem(item.Id);
+
+        Assert.Empty(service.OpenItems);
+        Assert.Single(service.ResolvedItems);
+        Assert.Equal("搞懂 async", service.ResolvedItems[0].Text);
+    }
+
+    [Fact]
+    public void ResolveItem_SetsResolvedStatusAndTimestamp()
+    {
+        var service = NewService(out _);
+        var item = service.AddItem("搞懂 span")!;
+
+        service.ResolveItem(item.Id);
+
+        var resolved = service.ResolvedItems[0];
+        Assert.Equal(ItemStatus.Resolved, resolved.Status);
+        Assert.NotNull(resolved.ResolvedAt);
+    }
+
+    [Fact]
+    public void ResolveItem_PersistsViaStore()
+    {
+        var service = NewService(out var store);
+        var item = service.AddItem("记一条")!;
+        var savesBefore = store.SaveCount;
+
+        service.ResolveItem(item.Id);
+
+        Assert.Equal(savesBefore + 1, store.SaveCount);
+        Assert.Equal(ItemStatus.Resolved, store.LastSaved!.Items.Single().Status);
+    }
+
+    [Fact]
+    public void ResolveItem_UnknownId_NoOpAndNoSave()
+    {
+        var service = NewService(out var store);
+        service.AddItem("在列表里");
+        var savesBefore = store.SaveCount;
+
+        service.ResolveItem(Guid.NewGuid());
+
+        Assert.Single(service.OpenItems);
+        Assert.Equal(savesBefore, store.SaveCount);
+    }
+
+    [Fact]
+    public void RestoreItem_MovesItemBackToOpenList()
+    {
+        var service = NewService(out _);
+        var item = service.AddItem("误勾了")!;
+        service.ResolveItem(item.Id);
+
+        service.RestoreItem(item.Id);
+
+        Assert.Empty(service.ResolvedItems);
+        Assert.Single(service.OpenItems);
+        Assert.Equal("误勾了", service.OpenItems[0].Text);
+    }
+
+    [Fact]
+    public void RestoreItem_ClearsStatusAndTimestamp()
+    {
+        var service = NewService(out _);
+        var item = service.AddItem("反悔")!;
+        service.ResolveItem(item.Id);
+
+        service.RestoreItem(item.Id);
+
+        var restored = service.OpenItems[0];
+        Assert.Equal(ItemStatus.Open, restored.Status);
+        Assert.Null(restored.ResolvedAt);
+    }
+
+    [Fact]
+    public void RestoreItem_GoesToTopOfOpenList()
+    {
+        var service = NewService(out _);
+        service.AddItem("A");
+        service.AddItem("B");
+        var toResolve = service.AddItem("C")!; // 当前顶部
+        service.ResolveItem(toResolve.Id);
+        // 此刻未解决列表为 B, A（C 已归档）
+
+        service.RestoreItem(toResolve.Id);
+
+        // 恢复后 C 回到顶部（见工单决策：回到顶部）。
+        Assert.Equal(new[] { "C", "B", "A" }, service.OpenItems.Select(i => i.Text));
+    }
+
+    [Fact]
+    public void RestoreItem_PersistsViaStore()
+    {
+        var service = NewService(out var store);
+        var item = service.AddItem("持久化")!;
+        service.ResolveItem(item.Id);
+        var savesBefore = store.SaveCount;
+
+        service.RestoreItem(item.Id);
+
+        Assert.Equal(savesBefore + 1, store.SaveCount);
+        Assert.Equal(ItemStatus.Open, store.LastSaved!.Items.Single().Status);
+    }
+
+    [Fact]
+    public void ResolvedItems_OrderedByResolvedAtDescending()
+    {
+        var older = new DateTime(2026, 1, 1, 10, 0, 0);
+        var newer = new DateTime(2026, 1, 2, 10, 0, 0);
+        var initial = new AppState
+        {
+            Items =
+            {
+                new Item { Id = Guid.NewGuid(), Text = "先解决的", Status = ItemStatus.Resolved, ResolvedAt = older },
+                new Item { Id = Guid.NewGuid(), Text = "后解决的", Status = ItemStatus.Resolved, ResolvedAt = newer }
+            }
+        };
+        var service = NewService(out _, initial);
+        service.Load();
+
+        // 最近解决的在最上。
+        Assert.Equal(new[] { "后解决的", "先解决的" }, service.ResolvedItems.Select(i => i.Text));
+    }
 }
