@@ -5,37 +5,56 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:DesktopToDoList"
         mc:Ignorable="d"
-        Title="待办便签" Height="450" Width="320"
+        Title="待办便签"
+        WindowStyle="None"
+        ResizeMode="CanResizeWithGrip"
+        ShowInTaskbar="False"
         Background="{StaticResource BackgroundBrush}"
         Foreground="{StaticResource TextBrush}"
         FontFamily="{StaticResource BodyFontFamily}"
         TextOptions.TextFormattingMode="Ideal">
-    <DockPanel Margin="8">
-        <TextBox x:Name="InputBox"
-                 DockPanel.Dock="Top"
-                 KeyDown="InputBox_KeyDown"
-                 Margin="0,0,0,8"
-                 Padding="6,4"
-                 Background="{StaticResource BackgroundBrush}"
-                 Foreground="{StaticResource TextBrush}"
-                 CaretBrush="{StaticResource AccentBrush}"
-                 BorderBrush="{StaticResource LightGrayBrush}"
-                 BorderThickness="1"
-                 FontFamily="{StaticResource BodyFontFamily}"
-                 ToolTip="输入一句话，回车添加" />
-        <ListBox ItemsSource="{Binding OpenItems}"
-                 Background="Transparent"
-                 BorderThickness="0"
-                 ItemContainerStyle="{StaticResource BrandListBoxItemStyle}">
-            <ListBox.ItemTemplate>
-                <DataTemplate>
-                    <TextBlock Text="{Binding Text}"
-                               TextWrapping="Wrap"
-                               Padding="2"
-                               Foreground="{StaticResource TextBrush}"
-                               FontFamily="{StaticResource BodyFontFamily}" />
-                </DataTemplate>
-            </ListBox.ItemTemplate>
-        </ListBox>
+    <Window.ContextMenu>
+        <ContextMenu>
+            <MenuItem Header="退出" Click="ExitMenuItem_Click" />
+        </ContextMenu>
+    </Window.ContextMenu>
+    <DockPanel>
+        <!-- 顶栏：仅一条极窄拖动条（无关闭/最小化按钮，退出走右键菜单）。
+             预留将来扩展；拖动它移动挂件，松手持久化位置。 -->
+        <Border x:Name="DragBar"
+                DockPanel.Dock="Top"
+                Height="10"
+                Background="{StaticResource LightGrayBrush}"
+                Cursor="SizeAll"
+                MouseLeftButtonDown="DragBar_MouseLeftButtonDown"
+                ToolTip="拖动移动便签；右键退出" />
+        <DockPanel Margin="8,6,8,8">
+            <TextBox x:Name="InputBox"
+                     DockPanel.Dock="Top"
+                     KeyDown="InputBox_KeyDown"
+                     Margin="0,0,0,8"
+                     Padding="6,4"
+                     Background="{StaticResource BackgroundBrush}"
+                     Foreground="{StaticResource TextBrush}"
+                     CaretBrush="{StaticResource AccentBrush}"
+                     BorderBrush="{StaticResource LightGrayBrush}"
+                     BorderThickness="1"
+                     FontFamily="{StaticResource BodyFontFamily}"
+                     ToolTip="输入一句话，回车添加" />
+            <ListBox ItemsSource="{Binding OpenItems}"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     ItemContainerStyle="{StaticResource BrandListBoxItemStyle}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Text}"
+                                   TextWrapping="Wrap"
+                                   Padding="2"
+                                   Foreground="{StaticResource TextBrush}"
+                                   FontFamily="{StaticResource BodyFontFamily}" />
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
     </DockPanel>
 </Window>

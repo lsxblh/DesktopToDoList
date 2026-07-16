@@ -22,6 +22,21 @@ public sealed class MainViewModel
     /// <summary>绑定到列表的未解决条目（顶部在前）。</summary>
     public ObservableCollection<Item> OpenItems { get; }
 
+    /// <summary>启动时的挂件位置 X；null = 从未定位过，窗口自行决定初始位置。</summary>
+    public double? WindowX => _service.WindowX;
+
+    /// <summary>启动时的挂件位置 Y；null = 从未定位过。</summary>
+    public double? WindowY => _service.WindowY;
+
+    /// <summary>设置尺寸——宽（无设置回落出厂默认）。</summary>
+    public double SettledWidth => _service.SettledWidth;
+
+    /// <summary>设置尺寸——高（无设置回落出厂默认）。</summary>
+    public double SettledHeight => _service.SettledHeight;
+
+    /// <summary>拖动顶栏移动后保存位置。临时尺寸不经此持久化。</summary>
+    public void SavePosition(double x, double y) => _service.SavePosition(x, y);
+
     /// <summary>添加一条；空文本被服务层拒绝，返回是否新增成功。</summary>
     public bool AddItem(string text)
     {

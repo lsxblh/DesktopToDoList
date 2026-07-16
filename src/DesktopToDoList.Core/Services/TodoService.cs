@@ -25,6 +25,29 @@ public sealed class TodoService
             .OrderBy(i => i.Order)
             .ToList();
 
+    /// <summary>持久化的挂件位置 X；null = 从未定位过，UI 自行决定初始位置。</summary>
+    public double? WindowX => _state.Window.X;
+
+    /// <summary>持久化的挂件位置 Y；null = 从未定位过。</summary>
+    public double? WindowY => _state.Window.Y;
+
+    /// <summary>设置尺寸——宽。无设置时回落到出厂默认（见 CONTEXT.md「尺寸」）。</summary>
+    public double SettledWidth => _state.Window.Width ?? WidgetDefaults.Width;
+
+    /// <summary>设置尺寸——高。无设置时回落到出厂默认。</summary>
+    public double SettledHeight => _state.Window.Height ?? WidgetDefaults.Height;
+
+    /// <summary>
+    /// 保存挂件位置（拖动顶栏移动后调用）。位置始终持久（见 CONTEXT.md「位置」）。
+    /// 只改位置，不触碰设置尺寸；临时尺寸绝不经此持久化。
+    /// </summary>
+    public void SavePosition(double x, double y)
+    {
+        _state.Window.X = x;
+        _state.Window.Y = y;
+        Save();
+    }
+
     /// <summary>从存储加载全部状态并重建。</summary>
     public void Load()
     {

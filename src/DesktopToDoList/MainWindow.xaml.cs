@@ -1,5 +1,7 @@
+using System;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
 
 namespace DesktopToDoList;
 
@@ -15,6 +17,63 @@ public partial class MainWindow : Window
         InitializeComponent();
         _viewModel = viewModel;
         DataContext = _viewModel;
+
+        // 尺寸：启动恢复到设置尺寸（无设置则出厂默认）。临时尺寸（拖右下角 grip）
+        // 不持久化，故重启自然回落到这里。
+        Width = _viewModel.SettledWidth;
+        Height = _viewModel.SettledHeight;
+
+        // 位置：持久记住则恢复，否则交给系统居中。
+        if (_viewModel.WindowX is double x && _viewModel.WindowY is double y)
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            // 夹到虚拟屏幕内，防换显示器/改分辨率后挂件落到屏外拖不回来。
+            var (clampedX, clampedY) = ClampToVirtualScreen(x, y);
+            Left = clampedX;
+            Top = clampedY;
+        }
+        else
+        {
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        }
+
+        SourceInitialized += MainWindow_SourceInitialized;
+    }
+
+    /// <summary>
+    /// 把恢复的位置夹进虚拟屏幕边界内，保证挂件至少大部分可见、可拖回。
+    /// 多显示器时虚拟屏可含负坐标，故用 VirtualScreen 的四至而非主屏。
+    /// </summary>
+    private (double X, double Y) ClampToVirtualScreen(double x, double y)
+    {
+        var minX = SystemParameters.VirtualScreenLeft;
+        var minY = SystemParameters.VirtualScreenTop;
+        // 减去整窗宽高，保证整个挂件都落在虚拟屏内、不越出任何一边。
+        var maxX = minX + SystemParameters.VirtualScreenWidth - Width;
+        var maxY = minY + SystemParameters.VirtualScreenHeight - Height;
+
+        var clampedX = Math.Max(minX, Math.Min(x, maxX));
+        var clampedY = Math.Max(minY, Math.Min(y, maxY));
+        return (clampedX, clampedY);
+    }
+
+    private void MainWindow_SourceInitialized(object? sender, EventArgs e)
+    {
+        // 让挂件沉到最底层，工作时被其他窗口盖住、回到桌面即可见（ADR-0001）。
+        var handle = new WindowInteropHelper(this).Handle;
+        DesktopSinker.Sink(handle);
+    }
+
+    private void DragBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        // 拖动顶栏移动挂件，松手后持久化位置。
+        DragMove();
+        _viewModel.SavePosition(Left, Top);
+    }
+
+    private void ExitMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        Application.Current.Shutdown();
     }
 
     private void InputBox_KeyDown(object sender, KeyEventArgs e)
