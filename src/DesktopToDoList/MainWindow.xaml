@@ -12,6 +12,7 @@
         Background="{StaticResource BackgroundBrush}"
         Foreground="{StaticResource TextBrush}"
         FontFamily="{StaticResource BodyFontFamily}"
+        PreviewMouseDown="Window_PreviewMouseDown"
         TextOptions.TextFormattingMode="Ideal">
     <Window.ContextMenu>
         <ContextMenu>
@@ -64,6 +65,7 @@
                                       Margin="0,0,6,0"
                                       Foreground="{StaticResource AccentBrush}" />
                             <TextBox Text="{Binding Text, Mode=OneWay}"
+                                     Style="{StaticResource ItemTextBoxStyle}"
                                      IsReadOnly="True"
                                      MouseDoubleClick="ItemText_MouseDoubleClick"
                                      KeyDown="ItemText_KeyDown"

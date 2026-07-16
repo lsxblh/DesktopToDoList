@@ -104,6 +104,9 @@ public partial class MainWindow : Window
 
     // ---- T5 就地编辑：双击进入，回车/失焦提交，Esc 取消（US 11） ----
 
+    /// <summary>当前正在编辑的条目文本框；null = 无。用于窗口级点击外部时提交。</summary>
+    private System.Windows.Controls.TextBox? _editingBox;
+
     private void ItemText_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         // 双击正文进入编辑：去只读、显橙色边框、聚焦并全选，方便直接改。
@@ -113,7 +116,38 @@ public partial class MainWindow : Window
             box.BorderBrush = (System.Windows.Media.Brush)FindResource("AccentBrush");
             box.Focus();
             box.SelectAll();
+            _editingBox = box;
         }
+    }
+
+    private void Window_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        // 点击落在编辑框之外时提交（点应用内空白、顶栏、勾选框等不可获焦处，
+        // LostFocus 不会触发，故在此兜底）。点在编辑框内则不管，交给正常编辑。
+        if (_editingBox is null)
+        {
+            return;
+        }
+
+        if (e.OriginalSource is DependencyObject src && IsDescendantOf(src, _editingBox))
+        {
+            return;
+        }
+
+        CommitEdit(_editingBox);
+    }
+
+    /// <summary>判断 node 是否为 ancestor 自身或其可视/逻辑子孙。</summary>
+    private static bool IsDescendantOf(DependencyObject node, DependencyObject ancestor)
+    {
+        for (DependencyObject? cur = node; cur is not null; cur = System.Windows.Media.VisualTreeHelper.GetParent(cur))
+        {
+            if (ReferenceEquals(cur, ancestor))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void ItemText_KeyDown(object sender, KeyEventArgs e)
@@ -127,12 +161,24 @@ public partial class MainWindow : Window
         {
             e.Handled = true;
             CommitEdit(box);
+            // 提交后主动移走键盘焦点：让光标消失、编辑态视觉上结束（否则回车后
+            // 光标仍在闪，看着像没生效）。移焦触发的 LostFocus 会被只读守卫短路，不二次保存。
+            MoveFocusOff(box);
         }
         else if (e.Key == Key.Escape)
         {
             e.Handled = true;
             CancelEdit(box);
+            MoveFocusOff(box);
         }
+    }
+
+    /// <summary>把键盘焦点从条目文本框移到 ListBox 容器上，结束编辑的视觉态。</summary>
+    private void MoveFocusOff(System.Windows.Controls.TextBox box)
+    {
+        var scope = FocusManager.GetFocusScope(box);
+        FocusManager.SetFocusedElement(scope, this);
+        Keyboard.ClearFocus();
     }
 
     private void ItemText_LostFocus(object sender, RoutedEventArgs e)
@@ -155,6 +201,7 @@ public partial class MainWindow : Window
 
         box.IsReadOnly = true;
         box.BorderBrush = System.Windows.Media.Brushes.Transparent;
+        _editingBox = null;
 
         if (box.DataContext is not Core.Model.Item item)
         {
@@ -175,6 +222,7 @@ public partial class MainWindow : Window
     {
         box.IsReadOnly = true;
         box.BorderBrush = System.Windows.Media.Brushes.Transparent;
+        _editingBox = null;
         if (box.DataContext is Core.Model.Item item)
         {
             // 同上：SetCurrentValue 保住 OneWay 绑定，防容器回收后串文本。

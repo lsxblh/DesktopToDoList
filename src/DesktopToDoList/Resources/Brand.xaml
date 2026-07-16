@@ -69,4 +69,24 @@
         </Setter>
     </Style>
 
+    <!-- 就地编辑正文用的极简 TextBox 模板:边框恒随 BorderBrush,不受系统主题的
+         hover/focus 蓝色状态干扰(与上面 ListBoxItem 自绘同因——默认模板把
+         悬停/聚焦边框硬绑系统蓝,外部 BorderBrush 会被盖掉)。编辑态由 code-behind
+         切 BorderBrush(透明<->橙)来点睛。 -->
+    <Style x:Key="ItemTextBoxStyle" TargetType="TextBox">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="3"
+                            SnapsToDevicePixels="True">
+                        <ScrollViewer x:Name="PART_ContentHost" Focusable="False" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
 </ResourceDictionary>
