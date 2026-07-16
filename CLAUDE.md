@@ -25,7 +25,7 @@ tests/DesktopToDoList.Core.Tests/ # xUnit 测试项目(引用 Core)
   JsonStateStoreTests.cs          # 存储往返 + 降级测试
 CONTEXT.md                        # 领域术语单一事实源(实现命名一律遵此)
 docs/adr/                         # 架构决策记录
-  0001-desktop-widget-not-topmost.md   # 桌面小组件(贴 WorkerW)而非置顶
+  0001-desktop-widget-not-topmost.md   # 桌面小组件(沉底普通窗口)而非置顶
   0002-single-json-atomic-write.md     # 单 JSON 文件 + 原子写
   0003-anthropic-brand-styling.md      # Anthropic 品牌视觉
 .scratch/desktop-todo-mvp/       # 本地 issue tracker
@@ -34,7 +34,7 @@ docs/adr/                         # 架构决策记录
 docs/agents/                     # skill 配置(issue-tracker / triage / domain)
 ```
 
-**架构分层**:平台无关的领域模型/服务层/存储在 `DesktopToDoList.Core`(可被测试直接引用、不依赖 WPF);平台副作用(注册表自启、WorkerW 贴附)将来实现在 WPF 项目里、经接口注入服务层。**测试接缝 = 应用服务层 `TodoService`**(见 PRD);UI 不写自动化测试。
+**架构分层**:平台无关的领域模型/服务层/存储在 `DesktopToDoList.Core`(可被测试直接引用、不依赖 WPF);平台副作用(注册表自启、桌面沉底)实现在 WPF 项目里。桌面沉底是窗口消息钩子(`DesktopSinker`),依赖 HWND、无法进 Core,故落成具体类、不作注入接口(自启副作用则仍经接口注入服务层)。**测试接缝 = 应用服务层 `TodoService`**(见 PRD);UI 与桌面副作用不写自动化测试。
 
 ## 项目目标
 
@@ -52,7 +52,7 @@ Windows 桌面便签式待办应用。核心场景:随手记"学习中发现的�
 | 纯待办列表(增/删/勾选) | ❌ 分类 / 标签(用户明确不要) |
 | 已完成事项归档区 | ❌ 云同步 / 多设备 |
 | 开机自启 | ❌ 数据库 |
-| 桌面小组件(贴桌面壁纸层,非置顶) | ❌ 提醒/截止时间(暂不做) |
+| 桌面小组件(沉底窗口,回桌面可见) | ❌ 提醒/截止时间(暂不做) |
 
 超出此范围的功能,动手前先问用户,不要自行扩张。
 
@@ -81,7 +81,7 @@ DOTNET="C:\Program Files\dotnet\dotnet.exe"
 ## 关键实现约定
 
 - **开机自启**:写注册表 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`(用户级,免管理员权限),不要用启动文件夹或计划任务。修改注册表启动项属敏感操作,实现时向用户说明。
-- **桌面小组件形态**(ADR-0001,已推翻早期的"窗口置顶"设想):窗口贴附桌面壁纸层 WorkerW(Win32 非官方手法,`SendMessageTimeout`+`SetParent`),**不用 `Topmost`**;无边框自绘,顶栏仅一条极窄拖动条,退出/自启开关走右键菜单。WorkerW 手法在 Windows 大版本更新后可能失效。
+- **桌面小组件形态**(ADR-0001,已推翻早期的"窗口置顶"设想,又于 T3 实测推翻 WorkerW 手法):窗口为普通顶层窗口,拦截 `WM_WINDOWPOSCHANGING` 强制沉到 `HWND_BOTTOM`(实现 `DesktopSinker`),工作时被其他窗口自然盖住、回桌面即可见可交互,**不用 `Topmost`**;无边框自绘,顶栏仅一条极窄拖动条,退出/自启开关走右键菜单。早期设想的 WorkerW `SetParent` 贴附经实测会让窗口不可交互(点不动、打不了字),已弃用,详见 ADR-0001。
 - **数据文件**:JSON 存到 `%APPDATA%` 下的应用专属目录,不要存在 exe 同级(单文件发布时可能是临时解压目录)。写入用临时文件 + flush + 原子重命名替换(ADR-0002),防写入中断损坏。
 
 ## 本仓库红线(继承自工作区约定)
