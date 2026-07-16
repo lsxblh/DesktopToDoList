@@ -80,9 +80,15 @@
                     <Border Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
+                            Padding="{TemplateBinding Padding}"
                             CornerRadius="3"
                             SnapsToDevicePixels="True">
-                        <ScrollViewer x:Name="PART_ContentHost" Focusable="False" />
+                        <!-- ScrollViewer 的 Vertical 默认值是 Visible(裸模板会常显空滚动条);
+                             正文 TextWrapping=Wrap 不需水平滚动,垂直用 Auto(超长文本可滚)。 -->
+                        <ScrollViewer x:Name="PART_ContentHost"
+                                      Focusable="False"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      VerticalScrollBarVisibility="Auto" />
                     </Border>
                 </ControlTemplate>
             </Setter.Value>
