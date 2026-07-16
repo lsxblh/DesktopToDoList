@@ -325,4 +325,45 @@ public class TodoServiceTests
         // 最近解决的在最上。
         Assert.Equal(new[] { "后解决的", "先解决的" }, service.ResolvedItems.Select(i => i.Text));
     }
+
+    [Fact]
+    public void AddItem_AfterResolve_StillGoesToTop()
+    {
+        var service = NewService(out _);
+        service.AddItem("A");
+        var b = service.AddItem("B")!;
+        service.ResolveItem(b.Id); // 归档一条，但它仍在 _state.Items 里参与 minOrder
+
+        service.AddItem("C");
+
+        // 新条目须落在未解决列表顶部，不受已归档条目的次序值干扰。
+        Assert.Equal(new[] { "C", "A" }, service.OpenItems.Select(i => i.Text));
+    }
+
+    [Fact]
+    public void ResolveItem_AlreadyResolved_NoOpAndNoSave()
+    {
+        var service = NewService(out var store);
+        var item = service.AddItem("只此一条")!;
+        service.ResolveItem(item.Id);
+        var savesBefore = store.SaveCount;
+
+        service.ResolveItem(item.Id); // 已是已解决，重复勾选
+
+        Assert.Equal(savesBefore, store.SaveCount);
+        Assert.Single(service.ResolvedItems);
+    }
+
+    [Fact]
+    public void RestoreItem_NotResolved_NoOpAndNoSave()
+    {
+        var service = NewService(out var store);
+        var item = service.AddItem("未解决的")!;
+        var savesBefore = store.SaveCount;
+
+        service.RestoreItem(item.Id); // 本就未解决，无从恢复
+
+        Assert.Equal(savesBefore, store.SaveCount);
+        Assert.Single(service.OpenItems);
+    }
 }

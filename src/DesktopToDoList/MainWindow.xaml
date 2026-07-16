@@ -49,16 +49,21 @@
                      ItemContainerStyle="{StaticResource BrandListBoxItemStyle}">
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <!-- 勾选即视为已解决、自动进归档区（US 7/8）。勾选框用强调橙点睛。 -->
-                        <CheckBox Checked="ItemCheckBox_Checked"
-                                  VerticalContentAlignment="Center"
-                                  Foreground="{StaticResource AccentBrush}">
+                        <!-- 勾选即视为已解决、自动进归档区（US 7/8）。勾选框独立为左侧小热区，
+                             正文分列在右——点正文不会误触发归档（正文只读）。橙色点睛。 -->
+                        <DockPanel LastChildFill="True">
+                            <CheckBox DockPanel.Dock="Left"
+                                      Checked="ItemCheckBox_Checked"
+                                      VerticalAlignment="Center"
+                                      Margin="0,0,6,0"
+                                      Foreground="{StaticResource AccentBrush}" />
                             <TextBlock Text="{Binding Text}"
                                        TextWrapping="Wrap"
                                        Padding="2"
+                                       VerticalAlignment="Center"
                                        Foreground="{StaticResource TextBrush}"
                                        FontFamily="{StaticResource BodyFontFamily}" />
-                        </CheckBox>
+                        </DockPanel>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
