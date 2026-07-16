@@ -19,6 +19,10 @@ internal static class DesktopSinker
 
     private const uint SwpNoZOrder = 0x0004;
 
+    private const uint SwpNoMove = 0x0002;
+
+    private const uint SwpNoSize = 0x0001;
+
     private const int WmWindowPosChanging = 0x0046;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -41,6 +45,10 @@ internal static class DesktopSinker
     {
         var source = HwndSource.FromHwnd(windowHandle);
         source?.AddHook(WndProc);
+
+        // 启动时显式沉底一次：钩子只在后续消息里纠正 Z 序，首帧需主动压底，
+        // 否则窗口以默认层级出现、要等第一条带 Z 序变化的消息才沉下去。
+        SetWindowPos(windowHandle, HwndBottom, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
     }
 
     private static IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -48,14 +56,24 @@ internal static class DesktopSinker
         if (msg == WmWindowPosChanging)
         {
             var pos = Marshal.PtrToStructure<WindowPos>(lParam);
-            // 强制插到最底层，不激活；保留系统给出的移动/尺寸。
-            // 必须清掉 SWP_NOZORDER：若系统在本次消息里带了它，hwndInsertAfter 会被忽略、
-            // 沉底静默失效（WPF 纯移动/尺寸变更常只带 NOZORDER），故每次都强制重排到底。
-            pos.hwndInsertAfter = HwndBottom;
-            pos.flags = (pos.flags | SwpNoActivate) & ~SwpNoZOrder;
-            Marshal.StructureToPtr(pos, lParam, fDeleteOld: false);
+
+            // 纯移动/尺寸变更（系统带了 SWP_NOZORDER，不改层级）无需重排——拖动时系统会连发
+            // 大量这类消息，若每条都强制重排 Z 序会导致挂件与其后桌面反复重绘、拖动闪烁。
+            // 只在系统真要改动 Z 序（激活/点击抬升，此时不带 NOZORDER）时才压回最底层。
+            var zOrderUnchanged = (pos.flags & SwpNoZOrder) != 0;
+            if (!zOrderUnchanged)
+            {
+                pos.hwndInsertAfter = HwndBottom;
+                pos.flags |= SwpNoActivate;
+                Marshal.StructureToPtr(pos, lParam, fDeleteOld: false);
+            }
         }
 
         return IntPtr.Zero;
     }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(
+        IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
 }
