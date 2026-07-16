@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目状态
 
-**T1（全套骨架）、T2（视觉基础）、T3（桌面小组件形态）已完成**。T1(commit `e32126b`)立起整条管线:领域模型 → 存储 → 应用服务层 → xUnit 测试 → 基础 UI，输入回车加条目、原子写持久化、重启恢复均已可用。T2(commit `971312d` + 修复 `1b5f156`)建立可复用的 Anthropic 品牌样式字典(`Resources/Brand.xaml`:7 色 + 标题/正文字体含回退链 + 列表项选中样式),主挂件套用、背景不透明,后续 UI 一律引用它避免风格漂移。T3(commit `f9202cf` 源码 + `e8d124a` 文档重理)落定桌面小组件形态:普通顶层窗口拦截 `WM_WINDOWPOSCHANGING` 强制沉底(`DesktopSinker`)、拖动存位置、重启恢复、右键退出,已端到端手测通过;早期 WorkerW `SetParent` 手法经实测不可交互而弃用,源头文档(CONTEXT 术语 + ADR-0001)已重理干净(详见 ADR-0001)。设计已完整敲定并落档:领域模型(`CONTEXT.md`)、决策(`docs/adr/`)、首版 PRD 与工单拆分(`.scratch/desktop-todo-mvp/`)。下一步 T4–T8(归档区 / 排序 / 删除+撤销 / 开机自启)可推进(依赖图见 `tickets.md`,每单前 `/clear` 独占上下文)。本文件与这些设计文档记录的是**已确认的决策**,供后续实例直接照此动手,不要再重新征询这些已定项。
+**T1（全套骨架）、T2（视觉基础）、T3（桌面小组件形态）、T4（勾选归档）已完成**。T1(commit `e32126b`)立起整条管线:领域模型 → 存储 → 应用服务层 → xUnit 测试 → 基础 UI，输入回车加条目、原子写持久化、重启恢复均已可用。T2(commit `971312d` + 修复 `1b5f156`)建立可复用的 Anthropic 品牌样式字典(`Resources/Brand.xaml`:7 色 + 标题/正文字体含回退链 + 列表项选中样式),主挂件套用、背景不透明,后续 UI 一律引用它避免风格漂移。T3(commit `f9202cf` 源码 + `e8d124a` 文档重理)落定桌面小组件形态:普通顶层窗口拦截 `WM_WINDOWPOSCHANGING` 强制沉底(`DesktopSinker`)、拖动存位置、重启恢复、右键退出,已端到端手测通过;早期 WorkerW `SetParent` 手法经实测不可交互而弃用,源头文档(CONTEXT 术语 + ADR-0001)已重理干净(详见 ADR-0001)。T4(commit `e68ff07` + 审查修复 `d055d10` + 沉底闪烁修复 `d3142c6`)落定勾选归档:`Item` 增 `ResolvedAt`,`TodoService` 增 `ResolveItem/RestoreItem/ResolvedItems`(勾选→已解决进归档、恢复→未解决回主列表顶部),新增单独的 `ArchiveWindow`(复用品牌样式、普通可关窗、以主窗为 Owner),主挂件列表项加橙色勾选框、右键菜单加"查看归档";服务层 31 个测试全绿,已端到端手测通过。**沉底钩子关键坑**:`WM_WINDOWPOSCHANGING` 须**尊重 `SWP_NOZORDER`**(纯移动消息带此标志、保持不动),只在系统真要改 Z 序时才压回 `HWND_BOTTOM`——早期每条消息都强制重排会导致拖动闪烁(详见 ADR-0001)。设计已完整敲定并落档:领域模型(`CONTEXT.md`)、决策(`docs/adr/`)、首版 PRD 与工单拆分(`.scratch/desktop-todo-mvp/`)。下一步 frontier 为 T5(就地编辑) / T6(拖拽排序) / T7(删除+撤销,T4 已解锁) / T8(开机自启)(依赖图见 `tickets.md`,每单前 `/clear` 独占上下文)。本文件与这些设计文档记录的是**已确认的决策**,供后续实例直接照此动手,不要再重新征询这些已定项。
 
 ## 项目结构
 
@@ -16,9 +16,10 @@ src/DesktopToDoList.Core/         # 平台无关核心库 (net8.0, 无 WPF 依�
   Services/                       # TodoService 应用服务层(唯一测试接缝)
 src/DesktopToDoList/              # WPF 主项目 (net8.0-windows), 引用 Core
   App.xaml(.cs)                   # 启动装配:建 store→service→viewModel→window;合并 Brand.xaml
-  MainWindow.xaml(.cs)            # 主挂件 UI(输入框 + 未解决列表);无边框、右键退出、拖动存位置
-  DesktopSinker.cs                # 桌面沉底钩子(拦 WM_WINDOWPOSCHANGING 强制 HWND_BOTTOM);具体类,不注入
-  MainViewModel.cs                # 绑定层,包 TodoService
+  MainWindow.xaml(.cs)            # 主挂件 UI(输入框 + 未解决列表 + 勾选归档);无边框、右键退出/查看归档、拖动存位置
+  ArchiveWindow.xaml(.cs)         # 归档窗口(已解决条目 + 恢复按钮);普通可关窗、以主窗为 Owner、复用品牌样式
+  DesktopSinker.cs                # 桌面沉底钩子(拦 WM_WINDOWPOSCHANGING 强制 HWND_BOTTOM,尊重 SWP_NOZORDER);具体类,不注入
+  MainViewModel.cs                # 绑定层,包 TodoService;暴露 OpenItems/ResolvedItems,主窗与归档窗共享同一实例
   Resources/Brand.xaml            # Anthropic 品牌样式字典(色板/字体/列表项样式);UI 一律引用它
 tests/DesktopToDoList.Core.Tests/ # xUnit 测试项目(引用 Core)
   Fakes/FakeStateStore.cs         # 内存 fake 存储
@@ -31,7 +32,7 @@ docs/adr/                         # 架构决策记录
   0003-anthropic-brand-styling.md      # Anthropic 品牌视觉
 .scratch/desktop-todo-mvp/       # 本地 issue tracker
   PRD.md                          # 首版规格(34 条 user story)
-  tickets.md                      # 8 个垂直切片工单(T1 已完成, T2–T6 可并行)
+  tickets.md                      # 8 个垂直切片工单(T1–T4 已完成, T5–T8 待做)
 docs/agents/                     # skill 配置(issue-tracker / triage / domain)
 ```
 
@@ -111,4 +112,4 @@ issue/工单以本地 markdown 文件存于仓库内 `.scratch/<feature>/`(无�
 - `CONTEXT.md` —— 领域术语,实现/工单命名一律遵此,勿漂移到被规避的同义词
 - `docs/adr/0001~0003` —— 桌面小组件 / 单文件原子写 / Anthropic 视觉,三项核心决策
 - `.scratch/desktop-todo-mvp/PRD.md` —— 首版规格与测试决策
-- `.scratch/desktop-todo-mvp/tickets.md` —— 8 个工单,T1 已完成,T2–T6 可并行,每单前 `/clear` 独占上下文
+- `.scratch/desktop-todo-mvp/tickets.md` —— 8 个工单,T1–T4 已完成,frontier 为 T5–T8,每单前 `/clear` 独占上下文
