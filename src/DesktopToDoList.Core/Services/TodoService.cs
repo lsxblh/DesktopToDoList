@@ -159,4 +159,45 @@ public sealed class TodoService
         Save();
         return true;
     }
+
+    /// <summary>
+    /// 拖拽重排：把一个未解决条目移到未解决列表的目标索引 <paramref name="newIndex"/> 处
+    /// （0 = 顶部），重排后对全部未解决条目按新次序重写连续的显式次序值并持久化。
+    /// 目标索引超界会被夹到有效范围 [0, 未解决数-1]。
+    /// 次序未变（含夹后回到原位）、未知 id、或条目不在未解决列表（已归档）则无操作、不持久化。
+    /// 只重写未解决条目的次序值，不触碰归档条目——新增仍取全局最小次序值减一，故永远落在顶部，
+    /// 不受既往重排影响（见 CONTEXT.md「排序」与 tickets T6 决策）。
+    /// </summary>
+    public void MoveItem(Guid id, int newIndex)
+    {
+        var open = _state.Items
+            .Where(i => i.Status == ItemStatus.Open)
+            .OrderBy(i => i.Order)
+            .ToList();
+
+        var oldIndex = open.FindIndex(i => i.Id == id);
+        if (oldIndex < 0)
+        {
+            return; // 未知 id 或条目已归档，不在未解决列表。
+        }
+
+        // 目标索引夹到有效范围，防 UI 传入越界值把条目算飞。
+        newIndex = Math.Max(0, Math.Min(newIndex, open.Count - 1));
+        if (newIndex == oldIndex)
+        {
+            return; // 次序未变（含拖回原位）：不落盘，避免无谓的原子写。
+        }
+
+        var item = open[oldIndex];
+        open.RemoveAt(oldIndex);
+        open.Insert(newIndex, item);
+
+        // 按新的显示次序重写连续次序值（0,1,2,…）；只动未解决条目。
+        for (var i = 0; i < open.Count; i++)
+        {
+            open[i].Order = i;
+        }
+
+        Save();
+    }
 }

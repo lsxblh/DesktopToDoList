@@ -102,6 +102,166 @@ public partial class MainWindow : Window
         }
     }
 
+    // ---- T6 拖拽排序：按住条目拖动调整未解决列表次序（US 12–14） ----
+
+    /// <summary>鼠标按下的起点；用于判断移动是否超过拖动阈值再启动拖放。</summary>
+    private Point _dragStart;
+
+    /// <summary>按下时命中的待拖条目；null = 本次按下不构成拖动起手（如点在勾选框/编辑框上）。</summary>
+    private Core.Model.Item? _dragCandidate;
+
+    private void OpenList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _dragCandidate = null;
+
+        // 编辑中不拖：避免与就地编辑的选词、拖选冲突（T5）。
+        if (_editingBox is not null)
+        {
+            return;
+        }
+
+        // 点在勾选框上不拖：让勾选照常触发归档（US 7/8），不被拖放拦截。
+        if (e.OriginalSource is DependencyObject src && FindAncestor<System.Windows.Controls.CheckBox>(src) is not null)
+        {
+            return;
+        }
+
+        // 命中某个条目容器才算候选（点在空白处不拖）。
+        if (ItemFromEventSource(e.OriginalSource) is Core.Model.Item item)
+        {
+            _dragStart = e.GetPosition(null);
+            _dragCandidate = item;
+        }
+    }
+
+    private void OpenList_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_dragCandidate is null || e.LeftButton != MouseButtonState.Pressed)
+        {
+            return;
+        }
+
+        // 超过系统拖动阈值才真正启动拖放：区分「拖动」与「点击/双击」，
+        // 双击进编辑（T5）不会误触发拖放。
+        var pos = e.GetPosition(null);
+        if (Math.Abs(pos.X - _dragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(pos.Y - _dragStart.Y) < SystemParameters.MinimumVerticalDragDistance)
+        {
+            return;
+        }
+
+        var dragged = _dragCandidate;
+        _dragCandidate = null;
+        DragDrop.DoDragDrop(OpenList, dragged, DragDropEffects.Move);
+    }
+
+    private void OpenList_DragOver(object sender, DragEventArgs e)
+    {
+        // 只接受本列表内条目的重排拖动；其余（如外部文件）不给放置反馈。
+        e.Effects = e.Data.GetDataPresent(typeof(Core.Model.Item))
+            ? DragDropEffects.Move
+            : DragDropEffects.None;
+        e.Handled = true;
+
+        // 拖动时 DoDragDrop 独占鼠标、滚轮失效，长列表够不到底部；
+        // 故指针靠近上/下边缘时自动滚动，把看不见的条目带进视野再放下。
+        var sv = OpenListScrollViewer();
+        if (sv is null)
+        {
+            return;
+        }
+
+        var y = e.GetPosition(OpenList).Y;
+        const double edge = 24;   // 触发自动滚动的边缘热区高度
+        const double step = 30;   // 每次 DragOver 滚动的量（约一条）
+        if (y < edge)
+        {
+            sv.ScrollToVerticalOffset(sv.VerticalOffset - step);
+        }
+        else if (y > OpenList.ActualHeight - edge)
+        {
+            sv.ScrollToVerticalOffset(sv.VerticalOffset + step);
+        }
+    }
+
+    private void OpenList_Drop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(typeof(Core.Model.Item)) is not Core.Model.Item dragged)
+        {
+            return;
+        }
+
+        var fromIndex = _viewModel.OpenItems.IndexOf(dragged);
+        if (fromIndex < 0)
+        {
+            return;
+        }
+
+        // 落点命中某条目则让 dragged 占据该条目的视觉行；落在末尾空白处则移到最底。
+        int targetIndex;
+        if (ItemFromEventSource(e.OriginalSource) is Core.Model.Item target)
+        {
+            var to = _viewModel.OpenItems.IndexOf(target);
+            // MoveItem 的 newIndex 是移除 dragged 后的最终落位。向下拖（源在目标之上）时，
+            // 移除源会让目标上移一位，故 -1 才能让 dragged 恰好落在目标原来的视觉行；
+            // 向上拖时目标不受移除影响，直接用其索引。保证「拖到哪条上就落到哪条位置」。
+            targetIndex = to > fromIndex ? to - 1 : to;
+        }
+        else
+        {
+            targetIndex = _viewModel.OpenItems.Count - 1;
+        }
+
+        _viewModel.MoveItem(dragged, targetIndex);
+    }
+
+    /// <summary>从事件源向上找承载条目的 ListBoxItem，取其数据 Item；找不到返回 null。</summary>
+    private Core.Model.Item? ItemFromEventSource(object source)
+    {
+        if (source is DependencyObject node &&
+            FindAncestor<System.Windows.Controls.ListBoxItem>(node) is { DataContext: Core.Model.Item item })
+        {
+            return item;
+        }
+        return null;
+    }
+
+    /// <summary>从 node 起向上遍历可视树，找到首个 T 类型的祖先（含自身）。</summary>
+    private static T? FindAncestor<T>(DependencyObject node) where T : DependencyObject
+    {
+        for (DependencyObject? cur = node; cur is not null; cur = System.Windows.Media.VisualTreeHelper.GetParent(cur))
+        {
+            if (cur is T match)
+            {
+                return match;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>取未解决列表内部的 ScrollViewer（用于拖动时自动滚动）；模板未生成时返回 null。</summary>
+    private System.Windows.Controls.ScrollViewer? OpenListScrollViewer()
+    {
+        // 广度优先遍历可视树找内部 ScrollViewer；只此一处用，不作泛型一般化。
+        var queue = new Queue<DependencyObject>();
+        queue.Enqueue(OpenList);
+        while (queue.Count > 0)
+        {
+            var node = queue.Dequeue();
+            var count = System.Windows.Media.VisualTreeHelper.GetChildrenCount(node);
+            for (var i = 0; i < count; i++)
+            {
+                var child = System.Windows.Media.VisualTreeHelper.GetChild(node, i);
+                if (child is System.Windows.Controls.ScrollViewer sv)
+                {
+                    return sv;
+                }
+                queue.Enqueue(child);
+            }
+        }
+        return null;
+    }
+
     // ---- T5 就地编辑：双击进入，回车/失焦提交，Esc 取消（US 11） ----
 
     /// <summary>当前正在编辑的条目文本框；null = 无。用于窗口级点击外部时提交。</summary>

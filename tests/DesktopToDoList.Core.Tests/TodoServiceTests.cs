@@ -472,4 +472,126 @@ public class TodoServiceTests
         Assert.True(result);
         Assert.Equal(savesBefore, store.SaveCount);
     }
+
+    // ---- T6 拖拽排序 ----
+
+    [Fact]
+    public void MoveItem_ReordersToTarget()
+    {
+        var service = NewService(out _);
+        service.AddItem("A");
+        service.AddItem("B");
+        var c = service.AddItem("C")!;
+        // 未解决列表当前为 C, B, A（新增进顶部）。
+
+        // 把顶部的 C 移到最后（索引 2）。
+        service.MoveItem(c.Id, 2);
+
+        Assert.Equal(new[] { "B", "A", "C" }, service.OpenItems.Select(i => i.Text));
+    }
+
+    [Fact]
+    public void MoveItem_ToTop_ReordersToFront()
+    {
+        var service = NewService(out _);
+        var a = service.AddItem("A")!;
+        service.AddItem("B");
+        service.AddItem("C");
+        // 列表为 C, B, A；把底部的 A 拖到顶部（索引 0）。
+
+        service.MoveItem(a.Id, 0);
+
+        Assert.Equal(new[] { "A", "C", "B" }, service.OpenItems.Select(i => i.Text));
+    }
+
+    [Fact]
+    public void MoveItem_OrderSurvivesReload()
+    {
+        var service = NewService(out var store);
+        service.AddItem("A");
+        service.AddItem("B");
+        var c = service.AddItem("C")!;
+        var savesBefore = store.SaveCount;
+
+        service.MoveItem(c.Id, 2); // -> B, A, C
+
+        // 重排落盘一次，且重启（用持久化后的状态新建服务并加载）后次序原样恢复。
+        Assert.Equal(savesBefore + 1, store.SaveCount);
+        var reloaded = new TodoService(new FakeStateStore(store.LastSaved));
+        reloaded.Load();
+        Assert.Equal(new[] { "B", "A", "C" }, reloaded.OpenItems.Select(i => i.Text));
+    }
+
+    [Fact]
+    public void MoveItem_ThenAddItem_StillGoesToTop()
+    {
+        var service = NewService(out _);
+        service.AddItem("A");
+        service.AddItem("B");
+        var c = service.AddItem("C")!;
+        service.MoveItem(c.Id, 2); // 重排为 B, A, C
+
+        service.AddItem("D");
+
+        // 即使拖过序，新增仍进顶部，行为稳定可预测。
+        Assert.Equal(new[] { "D", "B", "A", "C" }, service.OpenItems.Select(i => i.Text));
+    }
+
+    [Fact]
+    public void MoveItem_SameIndex_NoSave()
+    {
+        var service = NewService(out var store);
+        service.AddItem("A");
+        var b = service.AddItem("B")!; // 顶部，索引 0
+        var savesBefore = store.SaveCount;
+
+        service.MoveItem(b.Id, 0); // 移到它已在的位置
+
+        Assert.Equal(savesBefore, store.SaveCount);
+        Assert.Equal(new[] { "B", "A" }, service.OpenItems.Select(i => i.Text));
+    }
+
+    [Fact]
+    public void MoveItem_IndexPastEnd_ClampsToBottom()
+    {
+        var service = NewService(out _);
+        service.AddItem("A");
+        service.AddItem("B");
+        var c = service.AddItem("C")!;
+        // 列表为 C, B, A；拖到列表末尾之后（索引 == 数量），应夹到末尾。
+
+        service.MoveItem(c.Id, 3);
+
+        Assert.Equal(new[] { "B", "A", "C" }, service.OpenItems.Select(i => i.Text));
+    }
+
+    [Fact]
+    public void MoveItem_UnknownId_NoOpAndNoSave()
+    {
+        var service = NewService(out var store);
+        service.AddItem("A");
+        service.AddItem("B");
+        var savesBefore = store.SaveCount;
+
+        service.MoveItem(Guid.NewGuid(), 0);
+
+        Assert.Equal(savesBefore, store.SaveCount);
+        Assert.Equal(new[] { "B", "A" }, service.OpenItems.Select(i => i.Text));
+    }
+
+    [Fact]
+    public void MoveItem_ResolvedItem_NoOpAndNoSave()
+    {
+        var service = NewService(out var store);
+        service.AddItem("A");
+        var b = service.AddItem("B")!;
+        service.ResolveItem(b.Id); // B 进归档，不在未解决列表
+        var savesBefore = store.SaveCount;
+
+        service.MoveItem(b.Id, 0); // 试图重排一个已归档条目
+
+        Assert.Equal(savesBefore, store.SaveCount);
+        Assert.Single(service.ResolvedItems);
+        Assert.Equal(new[] { "A" }, service.OpenItems.Select(i => i.Text));
+    }
 }

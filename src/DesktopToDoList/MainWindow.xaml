@@ -48,9 +48,15 @@
                  依赖默认 Standard 虚拟化（滚动销毁重建容器，不复用）。切勿改为
                  VirtualizationMode="Recycling"：复用容器会把编辑态串到别的条目，
                  届时须补容器换绑时的编辑态复位逻辑。 -->
-            <ListBox ItemsSource="{Binding OpenItems}"
+            <ListBox x:Name="OpenList"
+                     ItemsSource="{Binding OpenItems}"
                      Background="Transparent"
                      BorderThickness="0"
+                     AllowDrop="True"
+                     PreviewMouseLeftButtonDown="OpenList_PreviewMouseLeftButtonDown"
+                     PreviewMouseMove="OpenList_PreviewMouseMove"
+                     DragOver="OpenList_DragOver"
+                     Drop="OpenList_Drop"
                      ItemContainerStyle="{StaticResource BrandListBoxItemStyle}">
                 <ListBox.ItemTemplate>
                     <DataTemplate>

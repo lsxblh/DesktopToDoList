@@ -74,6 +74,13 @@ public sealed class MainViewModel
     /// </summary>
     public bool EditItem(Item item, string text) => _service.EditItem(item.Id, text);
 
+    /// <summary>拖拽重排：把一条移到未解决列表的目标索引。重排后重建列表以反映新次序。</summary>
+    public void MoveItem(Item item, int newIndex)
+    {
+        _service.MoveItem(item.Id, newIndex);
+        Refresh();
+    }
+
     private void Refresh()
     {
         OpenItems.Clear();
