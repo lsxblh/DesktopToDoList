@@ -71,14 +71,20 @@ DOTNET="C:\Program Files\dotnet\dotnet.exe"
 # 跑测试(测试项目为 net8.0, 不依赖 Windows Desktop 运行时)
 "$DOTNET" test
 
+# 跑单个/一组测试(按全名子串过滤)
+"$DOTNET" test --filter "FullyQualifiedName~MoveItem"
+
 # 运行
 "$DOTNET" run --project src/DesktopToDoList/DesktopToDoList.csproj
 
-# 打包成单文件 exe(便签要能直接双击运行、免装 SDK)
-"$DOTNET" publish src/DesktopToDoList/DesktopToDoList.csproj -c Release -r win-x64 --self-contained false /p:PublishSingleFile=true
+# 打包成单文件 exe(便签要能直接双击运行、免装 SDK)。
+# 注意:Bash 工具里须用 -p: 而非 /p:(后者被当成路径,报 MSB1008)。
+"$DOTNET" publish src/DesktopToDoList/DesktopToDoList.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish
 ```
 
 **构建后务必收尾**:`dotnet build` 会留下常驻的 MSBuild/VBCSCompiler 进程锁住 `bin`/`obj` 目录,导致后续删除/清理报"文件被占用"。清理前先 `"$DOTNET" build-server shutdown`。
+
+**手测入口**:已把单文件 exe 发布到仓库内 `publish/`(已 gitignore,不进版本控制),并在用户桌面建了「待办便签」快捷方式指向它。要手测最新代码时,重新 `publish` 覆盖该目录即可(快捷方式路径不变),用户双击快捷方式启动。
 
 ## 关键实现约定
 
