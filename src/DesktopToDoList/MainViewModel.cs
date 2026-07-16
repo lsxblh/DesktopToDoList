@@ -68,6 +68,12 @@ public sealed class MainViewModel
         Refresh();
     }
 
+    /// <summary>
+    /// 就地编辑一条的文本。空文本被服务层拒绝，返回是否成功。
+    /// 文本就地更新、不改状态与次序，故无需重建列表（沿用同一 Item 引用）。
+    /// </summary>
+    public bool EditItem(Item item, string text) => _service.EditItem(item.Id, text);
+
     private void Refresh()
     {
         OpenItems.Clear();

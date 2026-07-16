@@ -130,4 +130,33 @@ public sealed class TodoService
         item.Order = minOrder - 1.0;
         Save();
     }
+
+    /// <summary>
+    /// 就地编辑一个条目的文本（改错字、补细节）。沿用非空约束：空/纯空白文本被拒绝
+    /// （返回 false，不改动、不持久化）。编辑只改文本，不触碰状态与次序值。
+    /// 未知 id 亦返回 false、不持久化。成功编辑后返回 true 并持久化。
+    /// </summary>
+    public bool EditItem(Guid id, string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
+        var item = _state.Items.FirstOrDefault(i => i.Id == id);
+        if (item is null)
+        {
+            return false;
+        }
+
+        // 文本未变则不落盘（避免误入编辑后失焦触发无谓的原子写）。
+        if (item.Text == text)
+        {
+            return true;
+        }
+
+        item.Text = text;
+        Save();
+        return true;
+    }
 }

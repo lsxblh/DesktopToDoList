@@ -102,6 +102,86 @@ public partial class MainWindow : Window
         }
     }
 
+    // ---- T5 就地编辑：双击进入，回车/失焦提交，Esc 取消（US 11） ----
+
+    private void ItemText_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        // 双击正文进入编辑：去只读、显橙色边框、聚焦并全选，方便直接改。
+        if (sender is System.Windows.Controls.TextBox box)
+        {
+            box.IsReadOnly = false;
+            box.BorderBrush = (System.Windows.Media.Brush)FindResource("AccentBrush");
+            box.Focus();
+            box.SelectAll();
+        }
+    }
+
+    private void ItemText_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.TextBox box || box.IsReadOnly)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            CommitEdit(box);
+        }
+        else if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            CancelEdit(box);
+        }
+    }
+
+    private void ItemText_LostFocus(object sender, RoutedEventArgs e)
+    {
+        // 失焦即提交（点到别处也算改完）。
+        if (sender is System.Windows.Controls.TextBox box)
+        {
+            CommitEdit(box);
+        }
+    }
+
+    /// <summary>提交编辑：空文本被服务层拒绝时还原原文。回只读态。</summary>
+    private void CommitEdit(System.Windows.Controls.TextBox box)
+    {
+        // 已是只读说明本次编辑已结束（如回车提交后又触发 LostFocus），避免重复保存。
+        if (box.IsReadOnly)
+        {
+            return;
+        }
+
+        box.IsReadOnly = true;
+        box.BorderBrush = System.Windows.Media.Brushes.Transparent;
+
+        if (box.DataContext is not Core.Model.Item item)
+        {
+            return;
+        }
+
+        if (!_viewModel.EditItem(item, box.Text))
+        {
+            // 拒绝（空/纯空白）：还原为原文，不留下空框。
+            // 用 SetCurrentValue 而非 box.Text=（SetValue 会移除 OneWay 绑定，
+            // 令回收后的容器显示错条目残留文本）。
+            box.SetCurrentValue(System.Windows.Controls.TextBox.TextProperty, item.Text);
+        }
+    }
+
+    /// <summary>取消编辑：还原原文、回只读态，不持久化。</summary>
+    private void CancelEdit(System.Windows.Controls.TextBox box)
+    {
+        box.IsReadOnly = true;
+        box.BorderBrush = System.Windows.Media.Brushes.Transparent;
+        if (box.DataContext is Core.Model.Item item)
+        {
+            // 同上：SetCurrentValue 保住 OneWay 绑定，防容器回收后串文本。
+            box.SetCurrentValue(System.Windows.Controls.TextBox.TextProperty, item.Text);
+        }
+    }
+
     private void InputBox_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter)

@@ -43,6 +43,10 @@
                      BorderThickness="1"
                      FontFamily="{StaticResource BodyFontFamily}"
                      ToolTip="输入一句话，回车添加" />
+            <!-- 就地编辑态（IsReadOnly/橙框）挂在容器 TextBox 上、由 code-behind 管理，
+                 依赖默认 Standard 虚拟化（滚动销毁重建容器，不复用）。切勿改为
+                 VirtualizationMode="Recycling"：复用容器会把编辑态串到别的条目，
+                 届时须补容器换绑时的编辑态复位逻辑。 -->
             <ListBox ItemsSource="{Binding OpenItems}"
                      Background="Transparent"
                      BorderThickness="0"
@@ -50,19 +54,30 @@
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <!-- 勾选即视为已解决、自动进归档区（US 7/8）。勾选框独立为左侧小热区，
-                             正文分列在右——点正文不会误触发归档（正文只读）。橙色点睛。 -->
+                             正文分列在右——点正文不会误触发归档。双击正文进入就地编辑（US 11）：
+                             正文平时是只读、外观如纯文本的 TextBox，双击去只读并聚焦全选，
+                             回车/失焦提交、Esc 取消还原（逻辑在 code-behind）。橙色点睛。 -->
                         <DockPanel LastChildFill="True">
                             <CheckBox DockPanel.Dock="Left"
                                       Checked="ItemCheckBox_Checked"
                                       VerticalAlignment="Center"
                                       Margin="0,0,6,0"
                                       Foreground="{StaticResource AccentBrush}" />
-                            <TextBlock Text="{Binding Text}"
-                                       TextWrapping="Wrap"
-                                       Padding="2"
-                                       VerticalAlignment="Center"
-                                       Foreground="{StaticResource TextBrush}"
-                                       FontFamily="{StaticResource BodyFontFamily}" />
+                            <TextBox Text="{Binding Text, Mode=OneWay}"
+                                     IsReadOnly="True"
+                                     MouseDoubleClick="ItemText_MouseDoubleClick"
+                                     KeyDown="ItemText_KeyDown"
+                                     LostFocus="ItemText_LostFocus"
+                                     TextWrapping="Wrap"
+                                     Padding="2"
+                                     VerticalAlignment="Center"
+                                     Background="Transparent"
+                                     Foreground="{StaticResource TextBrush}"
+                                     CaretBrush="{StaticResource AccentBrush}"
+                                     BorderThickness="1"
+                                     BorderBrush="Transparent"
+                                     FontFamily="{StaticResource BodyFontFamily}"
+                                     ToolTip="双击编辑；回车保存，Esc 取消" />
                         </DockPanel>
                     </DataTemplate>
                 </ListBox.ItemTemplate>

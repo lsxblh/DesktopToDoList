@@ -366,4 +366,110 @@ public class TodoServiceTests
         Assert.Equal(savesBefore, store.SaveCount);
         Assert.Single(service.OpenItems);
     }
+
+    // ---- T5 就地编辑条目文本 ----
+
+    [Fact]
+    public void EditItem_UpdatesTextAndPersists()
+    {
+        var service = NewService(out var store);
+        var item = service.AddItem("原文本")!;
+        var savesBefore = store.SaveCount;
+
+        var result = service.EditItem(item.Id, "改后的文本");
+
+        Assert.True(result);
+        Assert.Equal("改后的文本", service.OpenItems[0].Text);
+        Assert.Equal(savesBefore + 1, store.SaveCount);
+        Assert.Equal("改后的文本", store.LastSaved!.Items.Single().Text);
+    }
+
+    [Fact]
+    public void EditItem_EmptyText_RejectedAndNoSave()
+    {
+        var service = NewService(out var store);
+        var item = service.AddItem("原文本")!;
+        var savesBefore = store.SaveCount;
+
+        var result = service.EditItem(item.Id, "");
+
+        Assert.False(result);
+        Assert.Equal("原文本", service.OpenItems[0].Text);
+        Assert.Equal(savesBefore, store.SaveCount);
+    }
+
+    [Fact]
+    public void EditItem_WhitespaceText_RejectedAndNoSave()
+    {
+        var service = NewService(out var store);
+        var item = service.AddItem("原文本")!;
+        var savesBefore = store.SaveCount;
+
+        var result = service.EditItem(item.Id, "   ");
+
+        Assert.False(result);
+        Assert.Equal("原文本", service.OpenItems[0].Text);
+        Assert.Equal(savesBefore, store.SaveCount);
+    }
+
+    [Fact]
+    public void EditItem_UnknownId_RejectedAndNoSave()
+    {
+        var service = NewService(out var store);
+        service.AddItem("在列表里");
+        var savesBefore = store.SaveCount;
+
+        var result = service.EditItem(Guid.NewGuid(), "新文本");
+
+        Assert.False(result);
+        Assert.Equal(savesBefore, store.SaveCount);
+    }
+
+    [Fact]
+    public void EditItem_DoesNotChangeStatusOrOrder()
+    {
+        var service = NewService(out _);
+        service.AddItem("A");
+        var b = service.AddItem("B")!; // 当前顶部
+        var orderBefore = b.Order;
+
+        service.EditItem(b.Id, "B 改");
+
+        var edited = service.OpenItems[0];
+        Assert.Equal("B 改", edited.Text);
+        Assert.Equal(ItemStatus.Open, edited.Status);
+        Assert.Equal(orderBefore, edited.Order);
+        // 次序未变：编辑后仍在顶部，列表次序不乱。
+        Assert.Equal(new[] { "B 改", "A" }, service.OpenItems.Select(i => i.Text));
+    }
+
+    [Fact]
+    public void EditItem_ResolvedItem_CanEditWithoutRestoring()
+    {
+        var service = NewService(out _);
+        var item = service.AddItem("归档前")!;
+        service.ResolveItem(item.Id);
+
+        var result = service.EditItem(item.Id, "归档后改文本");
+
+        Assert.True(result);
+        // 编辑不改状态：条目仍在归档区，未被拉回未解决列表。
+        Assert.Empty(service.OpenItems);
+        Assert.Equal("归档后改文本", service.ResolvedItems[0].Text);
+        Assert.Equal(ItemStatus.Resolved, service.ResolvedItems[0].Status);
+    }
+
+    [Fact]
+    public void EditItem_UnchangedText_NoSave()
+    {
+        var service = NewService(out var store);
+        var item = service.AddItem("原样")!;
+        var savesBefore = store.SaveCount;
+
+        // 文本与原文相同（如误入编辑后原样失焦）：视为成功但不落盘。
+        var result = service.EditItem(item.Id, "原样");
+
+        Assert.True(result);
+        Assert.Equal(savesBefore, store.SaveCount);
+    }
 }
