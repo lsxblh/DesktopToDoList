@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目状态
 
-**T1（全套骨架）、T2（视觉基础）已完成**。T1(commit `e32126b`)立起整条管线:领域模型 → 存储 → 应用服务层 → xUnit 测试 → 基础 UI，输入回车加条目、原子写持久化、重启恢复均已可用。T2(commit `971312d` + 修复 `1b5f156`)建立可复用的 Anthropic 品牌样式字典(`Resources/Brand.xaml`:7 色 + 标题/正文字体含回退链 + 列表项选中样式),主挂件套用、背景不透明,后续 UI 一律引用它避免风格漂移。设计已完整敲定并落档:领域模型(`CONTEXT.md`)、决策(`docs/adr/`)、首版 PRD 与工单拆分(`.scratch/desktop-todo-mvp/`)。下一步 T3–T6 可并行推进(依赖图见 `tickets.md`,每单前 `/clear` 独占上下文)。本文件与这些设计文档记录的是**已确认的决策**,供后续实例直接照此动手,不要再重新征询这些已定项。
+**T1（全套骨架）、T2（视觉基础）、T3（桌面小组件形态）已完成**。T1(commit `e32126b`)立起整条管线:领域模型 → 存储 → 应用服务层 → xUnit 测试 → 基础 UI，输入回车加条目、原子写持久化、重启恢复均已可用。T2(commit `971312d` + 修复 `1b5f156`)建立可复用的 Anthropic 品牌样式字典(`Resources/Brand.xaml`:7 色 + 标题/正文字体含回退链 + 列表项选中样式),主挂件套用、背景不透明,后续 UI 一律引用它避免风格漂移。T3(commit `f9202cf` 源码 + `e8d124a` 文档重理)落定桌面小组件形态:普通顶层窗口拦截 `WM_WINDOWPOSCHANGING` 强制沉底(`DesktopSinker`)、拖动存位置、重启恢复、右键退出,已端到端手测通过;早期 WorkerW `SetParent` 手法经实测不可交互而弃用,源头文档(CONTEXT 术语 + ADR-0001)已重理干净(详见 ADR-0001)。设计已完整敲定并落档:领域模型(`CONTEXT.md`)、决策(`docs/adr/`)、首版 PRD 与工单拆分(`.scratch/desktop-todo-mvp/`)。下一步 T4–T8(归档区 / 排序 / 删除+撤销 / 开机自启)可推进(依赖图见 `tickets.md`,每单前 `/clear` 独占上下文)。本文件与这些设计文档记录的是**已确认的决策**,供后续实例直接照此动手,不要再重新征询这些已定项。
 
 ## 项目结构
 
@@ -16,7 +16,8 @@ src/DesktopToDoList.Core/         # 平台无关核心库 (net8.0, 无 WPF 依�
   Services/                       # TodoService 应用服务层(唯一测试接缝)
 src/DesktopToDoList/              # WPF 主项目 (net8.0-windows), 引用 Core
   App.xaml(.cs)                   # 启动装配:建 store→service→viewModel→window;合并 Brand.xaml
-  MainWindow.xaml(.cs)            # 主挂件 UI(输入框 + 未解决列表)
+  MainWindow.xaml(.cs)            # 主挂件 UI(输入框 + 未解决列表);无边框、右键退出、拖动存位置
+  DesktopSinker.cs                # 桌面沉底钩子(拦 WM_WINDOWPOSCHANGING 强制 HWND_BOTTOM);具体类,不注入
   MainViewModel.cs                # 绑定层,包 TodoService
   Resources/Brand.xaml            # Anthropic 品牌样式字典(色板/字体/列表项样式);UI 一律引用它
 tests/DesktopToDoList.Core.Tests/ # xUnit 测试项目(引用 Core)
