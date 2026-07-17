@@ -4,13 +4,13 @@
 
 Status: 可自动处理
 
-工作**frontier**：任何阻塞项都已完成的工单即可开工。T1 是根，完成后 T2–T6 可并行推进。**T1–T7 已完成**，frontier 现为 T8（开机自启，T3 解锁）及 T9（归档自动清理，用户追加需求，T7 解锁）。
+工作**frontier**：任何阻塞项都已完成的工单即可开工。T1 是根，完成后 T2–T6 可并行推进。**T1–T8 已完成**，frontier 现为 T9（归档自动清理，用户追加需求，T7 解锁）。
 
 依赖图：
 
 ```
 T1 ──┬── T2 视觉基础 ✅
-     ├── T3 桌面小组件形态 ✅ ──── T8 开机自启
+     ├── T3 桌面小组件形态 ✅ ──── T8 开机自启 ✅
      ├── T4 勾选归档 ✅ ──── T7 删除+撤销 ✅ ──── T9 归档自动清理
      ├── T5 就地编辑 ✅
      └── T6 拖拽排序 ✅
@@ -126,17 +126,19 @@ T1 ──┬── T2 视觉基础 ✅
 
 ---
 
-## T8 · 开机自启
+## T8 · 开机自启 ✅ 已完成
 
 **What to build:** 应用默认随 Windows 登录自动启动，让便签开机就在桌面等着；用户可通过右键菜单开关开机自启；应用首次写入自启项时告知用户（修改注册表属敏感操作，需透明）。自启归入可扩展的 `settings` 配置模型。
 
 **Blocked by:** T1、T3（右键菜单入口来自 T3）
 
-- [ ] **自启接口**：读取/设置开机自启，底层写用户级注册表 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`（免管理员）
-- [ ] 默认开启；右键菜单开关；首次写入注册表时向用户说明
-- [ ] 自启状态归入 `settings` 段并持久化
-- [ ] 服务层测试覆盖：切换自启调用自启接口、状态持久化
-- [ ] 覆盖 US 27–29
+- [x] **自启接口**：读取/设置开机自启，底层写用户级注册表 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`（免管理员）——`IAutostartManager`（Core，注入接口，区别于具体类 `DesktopSinker`）+ `RegistryAutostartManager`（WPF 实现，值为带引号的 `Environment.ProcessPath`）
+- [x] 默认开启；右键菜单开关；首次写入注册表时向用户说明——`Settings.Autostart` 默认 true；右键可勾选 `MenuItem`（`ContextMenu_Opened` 同步勾选态、Click 后按翻转值 `SetAutostart`）；首启 `App` 调 `InitializeAutostart()` 写注册表并弹一次 MessageBox
+- [x] 自启状态归入 `settings` 段并持久化——`Settings.Autostart` + `Settings.AutostartInformed`（首启闸门，只告知一次）
+- [x] 服务层测试覆盖：切换自启调用自启接口、状态持久化——8 个测试（默认开启、Set 开/关调接口+落盘、Set 未变短路、首启写入+informed、已 informed 不再动、首启但设置为关、`Enable` 失败不锁 informed 重试；全套 61 绿）
+- [x] 覆盖 US 27–29
+
+**实现记录**：自启是平台副作用但走**注入接口**（CONTEXT/PRD 明确要 fake 可测，区别于 `DesktopSinker` 具体类）。`TodoService` 构造函数改为 `(store, autostart)` 双参必需。**首启闸门 `AutostartInformed`**：用设置字段而非探测注册表判定「是否首次」，故用户手删注册表项不会误重复弹告知。**落盘/告知一致性（code-review 修）**：`IAutostartManager.Enable()` 返回是否真写入——`Environment.ProcessPath` 为空时不写注册表也不谎报，`InitializeAutostart` 只在真写入成功后才锁 informed+落盘+返回 true（弹告知），失败则不锁、下次启动重试。**已知取舍**：informed 锁定后不再对账注册表（用户在应用外删 Run 键会静默不一致，恢复路径=右键取消勾选再勾上）；`SetAutostart` 为用户显式交互，忽略 `Enable` 返回值（正常 exe 路径几乎不为空）。**手测记录（端到端通过）**：首启弹告知+已开启、右键见可勾选项、退出重开不再弹（informed 锁）、取消勾选、退出重开设置保留、可重新勾上，均确认。
 
 ---
 

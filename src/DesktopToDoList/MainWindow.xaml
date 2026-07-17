@@ -15,8 +15,12 @@
         PreviewMouseDown="Window_PreviewMouseDown"
         TextOptions.TextFormattingMode="Ideal">
     <Window.ContextMenu>
-        <ContextMenu>
+        <ContextMenu Opened="ContextMenu_Opened">
             <MenuItem Header="查看归档" Click="ArchiveMenuItem_Click" />
+            <MenuItem x:Name="AutostartMenuItem"
+                      Header="开机自启"
+                      IsCheckable="True"
+                      Click="AutostartMenuItem_Click" />
             <Separator />
             <MenuItem Header="退出" Click="ExitMenuItem_Click" />
         </ContextMenu>

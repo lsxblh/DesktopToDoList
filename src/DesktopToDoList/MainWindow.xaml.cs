@@ -79,6 +79,18 @@ public partial class MainWindow : Window
         Application.Current.Shutdown();
     }
 
+    private void ContextMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        // 每次打开右键菜单时把勾选态同步到当前设置，防止显示与实际不符。
+        AutostartMenuItem.IsChecked = _viewModel.AutostartEnabled;
+    }
+
+    private void AutostartMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        // 点击后 IsChecked 已翻转，按新值写/删注册表并持久化（US 28）。
+        _viewModel.SetAutostart(AutostartMenuItem.IsChecked);
+    }
+
     private ArchiveWindow? _archiveWindow;
 
     private void ArchiveMenuItem_Click(object sender, RoutedEventArgs e)

@@ -8,9 +8,13 @@ namespace DesktopToDoList.Core.Tests;
 public class TodoServiceTests
 {
     private static TodoService NewService(out FakeStateStore store, AppState? initial = null)
+        => NewService(out store, out _, initial);
+
+    private static TodoService NewService(out FakeStateStore store, out FakeAutostartManager autostart, AppState? initial = null)
     {
         store = new FakeStateStore(initial);
-        return new TodoService(store);
+        autostart = new FakeAutostartManager();
+        return new TodoService(store, autostart);
     }
 
     [Fact]
@@ -517,7 +521,7 @@ public class TodoServiceTests
 
         // 重排落盘一次，且重启（用持久化后的状态新建服务并加载）后次序原样恢复。
         Assert.Equal(savesBefore + 1, store.SaveCount);
-        var reloaded = new TodoService(new FakeStateStore(store.LastSaved));
+        var reloaded = new TodoService(new FakeStateStore(store.LastSaved), new FakeAutostartManager());
         reloaded.Load();
         Assert.Equal(new[] { "B", "A", "C" }, reloaded.OpenItems.Select(i => i.Text));
     }
@@ -703,5 +707,133 @@ public class TodoServiceTests
         Assert.Equal(savesBefore + 1, store.SaveCount);
         Assert.Single(store.LastSaved!.Items);
         Assert.Equal("删了又撤", store.LastSaved.Items.Single().Text);
+    }
+
+    // ---- T8 开机自启 ----
+    // 自启走注入接口 IAutostartManager（fake 记 Enable/Disable 调用），服务层只读写设置模型的
+    // Autostart / AutostartInformed 并在恰当时机调接口。默认开启（US 27）；SetAutostart 为用户
+    // 显式切换；InitializeAutostart 是首启闸门，仅首次写注册表 + 告知一次（US 29）。
+
+    [Fact]
+    public void Autostart_DefaultsToEnabled()
+    {
+        var service = NewService(out _);
+
+        // 全新状态：默认开机自启（US 27，规格「默认开启」）。
+        Assert.True(service.AutostartEnabled);
+    }
+
+    [Fact]
+    public void SetAutostart_Disable_CallsManagerAndPersists()
+    {
+        var service = NewService(out var store, out var autostart);
+        var savesBefore = store.SaveCount;
+
+        service.SetAutostart(false);
+
+        Assert.False(service.AutostartEnabled);
+        Assert.Equal(1, autostart.DisableCount);
+        Assert.Equal(0, autostart.EnableCount);
+        Assert.Equal(savesBefore + 1, store.SaveCount);
+        Assert.False(store.LastSaved!.Settings.Autostart);
+    }
+
+    [Fact]
+    public void SetAutostart_Enable_CallsManagerAndPersists()
+    {
+        // 从「已关闭」的持久状态起，用户重新打开自启。
+        var initial = new AppState();
+        initial.Settings.Autostart = false;
+        var service = NewService(out var store, out var autostart, initial);
+        service.Load();
+
+        service.SetAutostart(true);
+
+        Assert.True(service.AutostartEnabled);
+        Assert.Equal(1, autostart.EnableCount);
+        Assert.Equal(1, store.SaveCount);
+        Assert.True(store.LastSaved!.Settings.Autostart);
+    }
+
+    [Fact]
+    public void SetAutostart_SameValue_NoOpAndNoSave()
+    {
+        // 默认已是开启，再设为开启应短路：不重复调接口、不落盘。
+        var service = NewService(out var store, out var autostart);
+        var savesBefore = store.SaveCount;
+
+        service.SetAutostart(true);
+
+        Assert.Equal(0, autostart.EnableCount);
+        Assert.Equal(0, autostart.DisableCount);
+        Assert.Equal(savesBefore, store.SaveCount);
+    }
+
+    [Fact]
+    public void InitializeAutostart_FirstRun_WritesEnablesInformsAndPersists()
+    {
+        var service = NewService(out var store, out var autostart);
+
+        var shouldInform = service.InitializeAutostart();
+
+        // 首启且默认开启：写注册表、返回 true 供 UI 告知一次、置 informed 并落盘。
+        Assert.True(shouldInform);
+        Assert.Equal(1, autostart.EnableCount);
+        Assert.True(store.LastSaved!.Settings.AutostartInformed);
+        Assert.Equal(1, store.SaveCount);
+    }
+
+    [Fact]
+    public void InitializeAutostart_AlreadyInformed_NoOpAndNoInform()
+    {
+        // 已告知过（如第二次启动）：不再碰注册表、不落盘、不告知。
+        var initial = new AppState();
+        initial.Settings.AutostartInformed = true;
+        var service = NewService(out var store, out var autostart, initial);
+        service.Load();
+
+        var shouldInform = service.InitializeAutostart();
+
+        Assert.False(shouldInform);
+        Assert.Equal(0, autostart.EnableCount);
+        Assert.Equal(0, autostart.DisableCount);
+        Assert.Equal(0, store.SaveCount);
+    }
+
+    [Fact]
+    public void InitializeAutostart_FirstRunButDisabled_RemovesAndDoesNotInform()
+    {
+        // 首启但设置为关闭（理论上首版默认开启，此处覆盖 Autostart=false 的分支）：
+        // 与注册表对齐（Disable）、置 informed、落盘，但不弹告知（未写入自启项）。
+        var initial = new AppState();
+        initial.Settings.Autostart = false;
+        var service = NewService(out var store, out var autostart, initial);
+        service.Load();
+
+        var shouldInform = service.InitializeAutostart();
+
+        Assert.False(shouldInform);
+        Assert.Equal(1, autostart.DisableCount);
+        Assert.True(store.LastSaved!.Settings.AutostartInformed);
+        Assert.Equal(1, store.SaveCount);
+    }
+
+    [Fact]
+    public void InitializeAutostart_EnableFails_DoesNotLockInformedAndRetries()
+    {
+        // Enable 写入失败（如拿不到可执行文件路径）：不谎报已开启、不锁 informed、不落盘，
+        // 首启闸门保持开着，下次启动会重试。
+        var store = new FakeStateStore();
+        var autostart = new FakeAutostartManager(enableSucceeds: false);
+        var service = new TodoService(store, autostart);
+
+        var shouldInform = service.InitializeAutostart();
+
+        Assert.False(shouldInform);
+        Assert.Equal(1, autostart.EnableCount);
+        Assert.Equal(0, store.SaveCount);
+        // 再次启动仍视为首启（informed 未锁），会再次尝试。
+        Assert.False(service.InitializeAutostart());
+        Assert.Equal(2, autostart.EnableCount);
     }
 }

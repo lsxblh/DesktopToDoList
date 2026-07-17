@@ -15,17 +15,19 @@ DesktopToDoList.sln               # 解决方案(3 个项目)
 src/DesktopToDoList.Core/         # 平台无关核心库 (net8.0, 无 WPF 依赖)
   Model/                          # 领域模型 Item/ItemStatus/AppState/WindowState/Settings/WidgetDefaults(出厂默认尺寸)
   Storage/                        # IStateStore 接口 + JsonStateStore(单文件原子写)
-  Services/                       # TodoService 应用服务层(唯一测试接缝)
+  Services/                       # TodoService 应用服务层(唯一测试接缝) + IAutostartManager(自启注入接口)
 src/DesktopToDoList/              # WPF 主项目 (net8.0-windows), 引用 Core
-  App.xaml(.cs)                   # 启动装配:建 store→service→viewModel→window;合并 Brand.xaml
-  MainWindow.xaml(.cs)            # 主挂件 UI(输入框 + 未解决列表 + 勾选归档 + 双击就地编辑 + 拖拽排序 + 垃圾桶删除);无边框、右键退出/查看归档、拖动存位置、底部撤销条
+  App.xaml(.cs)                   # 启动装配:建 store→service→viewModel→window;首启 InitializeAutostart 写注册表+弹告知;合并 Brand.xaml
+  MainWindow.xaml(.cs)            # 主挂件 UI(输入框 + 未解决列表 + 勾选归档 + 双击就地编辑 + 拖拽排序 + 垃圾桶删除);无边框、右键退出/查看归档/开机自启开关、拖动存位置、底部撤销条
   ArchiveWindow.xaml(.cs)         # 归档窗口(已解决条目 + 恢复按钮 + 垃圾桶删除);普通可关窗、以主窗为 Owner、复用品牌样式、底部撤销条
   UndoBar.xaml(.cs)               # 「已删除 [撤销]」提示条(可复用 UserControl);5 秒计时器自动隐藏,主挂件与归档窗各持独立实例、共享同一 ViewModel
   DesktopSinker.cs                # 桌面沉底钩子(拦 WM_WINDOWPOSCHANGING 强制 HWND_BOTTOM,尊重 SWP_NOZORDER);具体类,不注入
+  RegistryAutostartManager.cs     # 开机自启实现(IAutostartManager);写 HKCU\...\Run 用户级注册表,Enable 返回是否真写入
   MainViewModel.cs                # 绑定层,包 TodoService;暴露 OpenItems/ResolvedItems,主窗与归档窗共享同一实例
   Resources/Brand.xaml            # Anthropic 品牌样式字典(色板/字体/列表项 + 就地编辑 TextBox + 垃圾桶/撤销按钮自绘样式);UI 一律引用它
 tests/DesktopToDoList.Core.Tests/ # xUnit 测试项目(引用 Core)
   Fakes/FakeStateStore.cs         # 内存 fake 存储
+  Fakes/FakeAutostartManager.cs   # 内存 fake 自启(记 Enable/Disable 次数,可模拟写入失败)
   TodoServiceTests.cs             # 服务层行为测试
   JsonStateStoreTests.cs          # 存储往返 + 降级测试
 CONTEXT.md                        # 领域术语单一事实源(实现命名一律遵此)
@@ -35,7 +37,7 @@ docs/adr/                         # 架构决策记录
   0003-anthropic-brand-styling.md      # Anthropic 品牌视觉
 .scratch/desktop-todo-mvp/       # 本地 issue tracker
   PRD.md                          # 首版规格(34 条 user story)
-  tickets.md                      # 9 个垂直切片工单(T1–T7 已完成, frontier 为 T8/T9)
+  tickets.md                      # 9 个垂直切片工单(T1–T8 已完成, frontier 为 T9)
 docs/agents/                     # skill 配置(issue-tracker / triage / domain)
 ```
 
@@ -91,7 +93,7 @@ DOTNET="C:\Program Files\dotnet\dotnet.exe"
 
 ## 关键实现约定
 
-- **开机自启**:写注册表 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`(用户级,免管理员权限),不要用启动文件夹或计划任务。修改注册表启动项属敏感操作,实现时向用户说明。
+- **开机自启**(T8):写注册表 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`(用户级,免管理员权限),不要用启动文件夹或计划任务。修改注册表启动项属敏感操作,实现时向用户说明。落地方式:自启是平台副作用但走**注入接口** `IAutostartManager`(区别于 `DesktopSinker` 具体类——CONTEXT/PRD 明确要 fake 可测),生产实现 `RegistryAutostartManager` 在 WPF 项目。`Settings.Autostart`(默认 true)+ `Settings.AutostartInformed`(**首启闸门**,用设置字段判「是否首次」而非探测注册表,故用户手删注册表项不会误重复弹告知)。`InitializeAutostart()` 仅首启生效——**只在真写入成功后**才锁 informed+落盘+返回 true(供 UI 弹一次 MessageBox 告知),故 `Enable()` 返回 bool、`ProcessPath` 为空时不写也不谎报、下次启动重试。**已知取舍**:informed 锁定后不再对账注册表(用户在应用外删 Run 键会静默不一致,恢复=右键取消勾选再勾上)。右键可勾选 `MenuItem` 走 `SetAutostart`(用户显式交互,值未变短路不落盘)。
 - **桌面小组件形态**(ADR-0001,已推翻早期的"窗口置顶"设想,又于 T3 实测推翻 WorkerW 手法):窗口为普通顶层窗口,拦截 `WM_WINDOWPOSCHANGING` 强制沉到 `HWND_BOTTOM`(实现 `DesktopSinker`),工作时被其他窗口自然盖住、回桌面即可见可交互,**不用 `Topmost`**;无边框自绘,顶栏仅一条极窄拖动条,退出/自启开关走右键菜单。早期设想的 WorkerW `SetParent` 贴附经实测会让窗口不可交互(点不动、打不了字),已弃用,详见 ADR-0001。**沉底钩子关键坑**:`WM_WINDOWPOSCHANGING` 须**尊重 `SWP_NOZORDER`**(纯移动消息带此标志、保持不动),只在系统真要改 Z 序时才压回 `HWND_BOTTOM`——早期每条消息都强制重排会导致拖动闪烁(T4 修复,commit `d3142c6`)。
 - **数据文件**:JSON 存到 `%APPDATA%` 下的应用专属目录,不要存在 exe 同级(单文件发布时可能是临时解压目录)。写入用临时文件 + flush + 原子重命名替换(ADR-0002),防写入中断损坏。
 - **WPF 品牌配色须自绘 `ControlTemplate`**:WPF 控件默认模板把状态色(ListBox 选中/悬停、TextBox hover/focus 边框)硬绑系统色,外部属性/触发器在部分主题下会被盖掉、"在别人机器上又变蓝"。凡需品牌配色的控件一律自绘极简模板放进 `Brand.xaml`(已有 `BrandListBoxItemStyle`、`ItemTextBoxStyle`),后续新控件默认按此假设,别指望属性覆盖。
@@ -125,4 +127,4 @@ issue/工单以本地 markdown 文件存于仓库内 `.scratch/<feature>/`(无�
 - `CONTEXT.md` —— 领域术语,实现/工单命名一律遵此,勿漂移到被规避的同义词
 - `docs/adr/0001~0003` —— 桌面小组件 / 单文件原子写 / Anthropic 视觉,三项核心决策
 - `.scratch/desktop-todo-mvp/PRD.md` —— 首版规格与测试决策
-- `.scratch/desktop-todo-mvp/tickets.md` —— 9 个工单,T1–T7 已完成,frontier 为 T8/T9,每单前 `/clear` 独占上下文
+- `.scratch/desktop-todo-mvp/tickets.md` —— 9 个工单,T1–T8 已完成,frontier 为 T9,每单前 `/clear` 独占上下文

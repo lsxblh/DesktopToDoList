@@ -103,6 +103,12 @@ public sealed class MainViewModel
         Refresh();
     }
 
+    /// <summary>开机自启是否开启（供右键菜单同步勾选态）。</summary>
+    public bool AutostartEnabled => _service.AutostartEnabled;
+
+    /// <summary>用户从右键菜单切换开机自启：写/删注册表并持久化。</summary>
+    public void SetAutostart(bool enabled) => _service.SetAutostart(enabled);
+
     private void Refresh()
     {
         OpenItems.Clear();

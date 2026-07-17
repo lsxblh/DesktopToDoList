@@ -10,11 +10,13 @@ namespace DesktopToDoList.Core.Services;
 public sealed class TodoService
 {
     private readonly IStateStore _store;
+    private readonly IAutostartManager _autostart;
     private AppState _state;
 
-    public TodoService(IStateStore store)
+    public TodoService(IStateStore store, IAutostartManager autostart)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
+        _autostart = autostart ?? throw new ArgumentNullException(nameof(autostart));
         _state = new AppState();
     }
 
@@ -230,5 +232,65 @@ public sealed class TodoService
     {
         _state.Items.Add(item);
         Save();
+    }
+
+    /// <summary>开机自启是否开启（读设置模型，非探测注册表）。</summary>
+    public bool AutostartEnabled => _state.Settings.Autostart;
+
+    /// <summary>
+    /// 用户显式切换开机自启：更新设置、调自启接口写/删注册表项、落盘。
+    /// 值未变则短路——不重复调接口、不落盘（沿用项目「未变不落盘」约定）。
+    /// </summary>
+    public void SetAutostart(bool enabled)
+    {
+        if (_state.Settings.Autostart == enabled)
+        {
+            return;
+        }
+
+        _state.Settings.Autostart = enabled;
+        if (enabled)
+        {
+            _autostart.Enable();
+        }
+        else
+        {
+            _autostart.Disable();
+        }
+
+        Save();
+    }
+
+    /// <summary>
+    /// 首启初始化开机自启（US 27、29）。仅首次生效：<see cref="Settings.AutostartInformed"/>
+    /// 为 false 时——按默认设置（默认开启）写/删注册表项。
+    /// 开启且<b>真写入成功</b>时置 informed、落盘并返回 true，供 UI 就「已写入注册表自启项」
+    /// 告知用户一次；若写入失败（如拿不到可执行文件路径），不锁 informed、不落盘、返回 false，
+    /// 下次启动重试（不谎报已开启）。设置为关闭时移除注册表项、置 informed、落盘，返回 false（不告知）。
+    /// 此后启动 informed 已为 true，直接返回 false、不碰注册表也不落盘。用户改主意走 <see cref="SetAutostart"/>。
+    /// </summary>
+    public bool InitializeAutostart()
+    {
+        if (_state.Settings.AutostartInformed)
+        {
+            return false;
+        }
+
+        if (_state.Settings.Autostart)
+        {
+            // 只有真写入注册表才算首启完成：写入失败则保持 informed=false，下次启动重试。
+            if (!_autostart.Enable())
+            {
+                return false;
+            }
+        }
+        else
+        {
+            _autostart.Disable();
+        }
+
+        _state.Settings.AutostartInformed = true;
+        Save();
+        return _state.Settings.Autostart;
     }
 }
