@@ -53,6 +53,10 @@ dotnet publish src/DesktopToDoList/DesktopToDoList.csproj -c Release -r win-x64 
 
 数据文件存放在 `%APPDATA%` 下的应用专属目录,采用「临时文件 + 原子重命名」写入,防写入中断损坏。
 
+## 关于开发
+
+本项目在 [Claude Code](https://claude.ai/code) 的协助下开发,人机协作完成。
+
 ## 许可
 
 [MIT](LICENSE)
