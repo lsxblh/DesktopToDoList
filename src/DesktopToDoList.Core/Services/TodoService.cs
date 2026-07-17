@@ -234,6 +234,34 @@ public sealed class TodoService
         Save();
     }
 
+    /// <summary>
+    /// 归档区自动清理（见 tickets T9）：归档条目超过 <see cref="ArchiveDefaults.MaxArchived"/> 条时，
+    /// 按 <see cref="Item.ResolvedAt"/> 降序只保留最近的 N 条、永久删除更旧的并持久化。区别于
+    /// <see cref="DeleteItem"/> 的手动删除——这是后台自动、不可撤销（用户没在看，弹撤销无意义）。
+    /// 未超上限则无操作、不落盘。只移除归档条目，不触碰未解决条目。
+    /// 由 UI 在启动加载后显式调用（触发时机属 UI/启动职责，不由 <see cref="Load"/> 隐式触发）。
+    /// </summary>
+    public void PruneArchive()
+    {
+        var archived = _state.Items
+            .Where(i => i.Status == ItemStatus.Resolved)
+            .OrderByDescending(i => i.ResolvedAt)
+            .ToList();
+
+        if (archived.Count <= ArchiveDefaults.MaxArchived)
+        {
+            return; // 未超上限：不落盘，避免无谓的原子写。
+        }
+
+        // 跳过要保留的最近 N 条，其余（更旧的）永久移除。
+        foreach (var stale in archived.Skip(ArchiveDefaults.MaxArchived))
+        {
+            _state.Items.Remove(stale);
+        }
+
+        Save();
+    }
+
     /// <summary>开机自启是否开启（读设置模型，非探测注册表）。</summary>
     public bool AutostartEnabled => _state.Settings.Autostart;
 

@@ -836,4 +836,109 @@ public class TodoServiceTests
         Assert.False(service.InitializeAutostart());
         Assert.Equal(2, autostart.EnableCount);
     }
+
+    // ---- T9 归档区自动清理（保留最近 N 条） ----
+    // 启动时清理一遍：归档条目超过 ArchiveDefaults.MaxArchived 条时，按 ResolvedAt 降序只留
+    // 最近的 N 条、永久删除更旧的（不可撤销，用户没在看，弹撤销无意义）。未超则 no-op 不落盘；
+    // 只动归档条目，不碰未解决条目。触发时机是纯 UI/启动职责（App 在 Load 后显式调用）。
+
+    // 造 count 条已归档条目，ResolvedAt 依次递增（i 越大解决得越晚、越"新"）。
+    private static AppState ArchiveOf(int count)
+    {
+        var state = new AppState();
+        var baseTime = new DateTime(2026, 1, 1, 0, 0, 0);
+        for (var i = 0; i < count; i++)
+        {
+            state.Items.Add(new Item
+            {
+                Id = Guid.NewGuid(),
+                Text = $"归档{i}",
+                Status = ItemStatus.Resolved,
+                ResolvedAt = baseTime.AddMinutes(i)
+            });
+        }
+
+        return state;
+    }
+
+    [Fact]
+    public void PruneArchive_OverLimit_KeepsMostRecentNAndDeletesOlder()
+    {
+        // 上限 + 5 条：清理后应剩恰好 N 条，且删掉的是最旧的（ResolvedAt 最小的那几条）。
+        var service = NewService(out _, ArchiveOf(ArchiveDefaults.MaxArchived + 5));
+        service.Load();
+
+        service.PruneArchive();
+
+        var kept = service.ResolvedItems;
+        Assert.Equal(ArchiveDefaults.MaxArchived, kept.Count);
+        // 删掉的是 归档0..归档4（最旧 5 条），留下的都是较新的。
+        Assert.DoesNotContain(kept, i => i.Text == "归档0");
+        Assert.DoesNotContain(kept, i => i.Text == "归档4");
+        Assert.Contains(kept, i => i.Text == "归档5");
+        Assert.Contains(kept, i => i.Text == $"归档{ArchiveDefaults.MaxArchived + 4}");
+    }
+
+    [Fact]
+    public void PruneArchive_OverLimit_Persists()
+    {
+        var service = NewService(out var store, ArchiveOf(ArchiveDefaults.MaxArchived + 3));
+        service.Load();
+        var savesBefore = store.SaveCount;
+
+        service.PruneArchive();
+
+        Assert.Equal(savesBefore + 1, store.SaveCount);
+        Assert.Equal(ArchiveDefaults.MaxArchived, store.LastSaved!.Items.Count);
+    }
+
+    [Fact]
+    public void PruneArchive_ExactlyAtLimit_NoOpAndNoSave()
+    {
+        var service = NewService(out var store, ArchiveOf(ArchiveDefaults.MaxArchived));
+        service.Load();
+        var savesBefore = store.SaveCount;
+
+        service.PruneArchive();
+
+        Assert.Equal(savesBefore, store.SaveCount);
+        Assert.Equal(ArchiveDefaults.MaxArchived, service.ResolvedItems.Count);
+    }
+
+    [Fact]
+    public void PruneArchive_UnderLimit_NoOpAndNoSave()
+    {
+        var service = NewService(out var store, ArchiveOf(3));
+        service.Load();
+        var savesBefore = store.SaveCount;
+
+        service.PruneArchive();
+
+        Assert.Equal(savesBefore, store.SaveCount);
+        Assert.Equal(3, service.ResolvedItems.Count);
+    }
+
+    [Fact]
+    public void PruneArchive_DoesNotTouchOpenItems()
+    {
+        // 归档超限、同时有一批未解决条目：清理只删旧归档，未解决条目一条不动。
+        var state = ArchiveOf(ArchiveDefaults.MaxArchived + 5);
+        for (var i = 0; i < 4; i++)
+        {
+            state.Items.Add(new Item
+            {
+                Id = Guid.NewGuid(),
+                Text = $"未解决{i}",
+                Status = ItemStatus.Open,
+                Order = i
+            });
+        }
+        var service = NewService(out _, state);
+        service.Load();
+
+        service.PruneArchive();
+
+        Assert.Equal(4, service.OpenItems.Count);
+        Assert.Equal(ArchiveDefaults.MaxArchived, service.ResolvedItems.Count);
+    }
 }
