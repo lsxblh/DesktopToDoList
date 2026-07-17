@@ -18,6 +18,9 @@ public partial class MainWindow : Window
         _viewModel = viewModel;
         DataContext = _viewModel;
 
+        // 删除后弹出的撤销条：点「撤销」把被删条目原样加回原区原位。
+        UndoBarControl.UndoRequested += item => _viewModel.UndoDelete(item);
+
         // 尺寸：启动恢复到设置尺寸（无设置则出厂默认）。临时尺寸（拖右下角 grip）
         // 不持久化，故重启自然回落到这里。
         Width = _viewModel.SettledWidth;
@@ -102,6 +105,16 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ItemDeleteButton_Click(object sender, RoutedEventArgs e)
+    {
+        // 点垃圾桶彻底删除（US 15）：即删即落盘，下面条目自动上顶，弹撤销条数秒内可恢复。
+        if (sender is FrameworkElement { DataContext: Core.Model.Item item } &&
+            _viewModel.DeleteItem(item) is Core.Model.Item deleted)
+        {
+            UndoBarControl.Show(deleted);
+        }
+    }
+
     // ---- T6 拖拽排序：按住条目拖动调整未解决列表次序（US 12–14） ----
 
     /// <summary>鼠标按下的起点；用于判断移动是否超过拖动阈值再启动拖放。</summary>
@@ -122,6 +135,12 @@ public partial class MainWindow : Window
 
         // 点在勾选框上不拖：让勾选照常触发归档（US 7/8），不被拖放拦截。
         if (e.OriginalSource is DependencyObject src && FindAncestor<System.Windows.Controls.CheckBox>(src) is not null)
+        {
+            return;
+        }
+
+        // 点在垃圾桶按钮上不拖：让删除照常触发（US 15），轻微移动不误启拖放。
+        if (e.OriginalSource is DependencyObject btnSrc && FindAncestor<System.Windows.Controls.Button>(btnSrc) is not null)
         {
             return;
         }

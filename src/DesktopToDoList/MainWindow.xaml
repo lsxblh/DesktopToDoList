@@ -44,6 +44,9 @@
                      BorderThickness="1"
                      FontFamily="{StaticResource BodyFontFamily}"
                      ToolTip="输入一句话，回车添加" />
+            <!-- 删除撤销提示条:停靠底部,平时 Collapsed 不占位;删除后弹出。
+                 须在填充的 OpenList 之前声明,DockPanel 才让列表填充剩余空间。 -->
+            <local:UndoBar x:Name="UndoBarControl" DockPanel.Dock="Bottom" />
             <!-- 就地编辑态（IsReadOnly/橙框）挂在容器 TextBox 上、由 code-behind 管理，
                  依赖默认 Standard 虚拟化（滚动销毁重建容器，不复用）。切勿改为
                  VirtualizationMode="Recycling"：复用容器会把编辑态串到别的条目，
@@ -70,6 +73,14 @@
                                       VerticalAlignment="Center"
                                       Margin="0,0,6,0"
                                       Foreground="{StaticResource AccentBrush}" />
+                            <!-- 垃圾桶删除(T7):放最右,点击彻底删除、下面条目自动上顶,可撤销。
+                                 未解决区图标略小(FontSize 12)。须在正文之前声明,DockPanel 才让正文填充剩余。 -->
+                            <Button DockPanel.Dock="Right"
+                                    Style="{StaticResource TrashButtonStyle}"
+                                    FontSize="12"
+                                    Click="ItemDeleteButton_Click"
+                                    VerticalAlignment="Center"
+                                    Margin="6,0,0,0" />
                             <TextBox Text="{Binding Text, Mode=OneWay}"
                                      Style="{StaticResource ItemTextBoxStyle}"
                                      IsReadOnly="True"

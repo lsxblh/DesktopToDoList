@@ -17,6 +17,9 @@ public partial class ArchiveWindow : Window
         InitializeComponent();
         _viewModel = viewModel;
         DataContext = _viewModel;
+
+        // 删除后弹出的撤销条：点「撤销」把被删的归档条目原样加回归档区。
+        UndoBarControl.UndoRequested += item => _viewModel.UndoDelete(item);
     }
 
     private void RestoreButton_Click(object sender, RoutedEventArgs e)
@@ -24,6 +27,16 @@ public partial class ArchiveWindow : Window
         if (sender is FrameworkElement { DataContext: Item item })
         {
             _viewModel.RestoreItem(item);
+        }
+    }
+
+    private void ItemDeleteButton_Click(object sender, RoutedEventArgs e)
+    {
+        // 点垃圾桶彻底删除归档条目（US 16）：即删即落盘，弹撤销条数秒内可恢复。
+        if (sender is FrameworkElement { DataContext: Item item } &&
+            _viewModel.DeleteItem(item) is Item deleted)
+        {
+            UndoBarControl.Show(deleted);
         }
     }
 }

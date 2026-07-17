@@ -594,4 +594,114 @@ public class TodoServiceTests
         Assert.Single(service.ResolvedItems);
         Assert.Equal(new[] { "A" }, service.OpenItems.Select(i => i.Text));
     }
+
+    // ---- T7 删除 + 撤销 ----
+    // 落盘决策：即删即落盘 + 内存撤销。整份状态单文件保存，无法「延迟到撤销超时才落盘」
+    // （撤销窗口内任何其他操作都会 Save 整份 state）。DeleteItem 立即移除并落盘、返回被删条目；
+    // UndoDelete 把条目原样加回并落盘（Status/Order/ResolvedAt 都在对象上，自然落回原区原位）。
+    // 超时是纯 UI 职责（丢弃内存引用、隐藏提示条），不碰服务层，故无对应测试。
+
+    [Fact]
+    public void DeleteItem_OpenItem_RemovesAndReturnsIt()
+    {
+        var service = NewService(out _);
+        service.AddItem("留下");
+        var target = service.AddItem("删掉")!;
+
+        var deleted = service.DeleteItem(target.Id);
+
+        Assert.NotNull(deleted);
+        Assert.Equal("删掉", deleted!.Text);
+        Assert.Equal(new[] { "留下" }, service.OpenItems.Select(i => i.Text));
+    }
+
+    [Fact]
+    public void DeleteItem_ResolvedItem_RemovesFromArchive()
+    {
+        var service = NewService(out _);
+        var target = service.AddItem("归档后删")!;
+        service.ResolveItem(target.Id);
+
+        var deleted = service.DeleteItem(target.Id);
+
+        Assert.NotNull(deleted);
+        Assert.Empty(service.ResolvedItems);
+        Assert.Empty(service.OpenItems);
+    }
+
+    [Fact]
+    public void DeleteItem_PersistsViaStore()
+    {
+        var service = NewService(out var store);
+        var target = service.AddItem("要删")!;
+        var savesBefore = store.SaveCount;
+
+        service.DeleteItem(target.Id);
+
+        Assert.Equal(savesBefore + 1, store.SaveCount);
+        Assert.Empty(store.LastSaved!.Items);
+    }
+
+    [Fact]
+    public void DeleteItem_UnknownId_ReturnsNullAndNoSave()
+    {
+        var service = NewService(out var store);
+        service.AddItem("在列表里");
+        var savesBefore = store.SaveCount;
+
+        var deleted = service.DeleteItem(Guid.NewGuid());
+
+        Assert.Null(deleted);
+        Assert.Equal(savesBefore, store.SaveCount);
+        Assert.Single(service.OpenItems);
+    }
+
+    [Fact]
+    public void UndoDelete_RestoresOpenItemToOriginalPosition()
+    {
+        var service = NewService(out _);
+        service.AddItem("A");
+        var b = service.AddItem("B")!;
+        service.AddItem("C");
+        // 未解决列表为 C, B, A（新增进顶部）。删掉中间的 B。
+        var deleted = service.DeleteItem(b.Id)!;
+        Assert.Equal(new[] { "C", "A" }, service.OpenItems.Select(i => i.Text));
+
+        service.UndoDelete(deleted);
+
+        // B 的次序值原样保留，撤销后落回原来的中间位置。
+        Assert.Equal(new[] { "C", "B", "A" }, service.OpenItems.Select(i => i.Text));
+    }
+
+    [Fact]
+    public void UndoDelete_RestoresResolvedItemToArchive()
+    {
+        var service = NewService(out _);
+        var target = service.AddItem("归档条目")!;
+        service.ResolveItem(target.Id);
+        var deleted = service.DeleteItem(target.Id)!;
+
+        service.UndoDelete(deleted);
+
+        // 撤销后回到归档区、仍为已解决，不被拉回未解决列表。
+        Assert.Empty(service.OpenItems);
+        Assert.Single(service.ResolvedItems);
+        Assert.Equal(ItemStatus.Resolved, service.ResolvedItems[0].Status);
+        Assert.Equal("归档条目", service.ResolvedItems[0].Text);
+    }
+
+    [Fact]
+    public void UndoDelete_PersistsViaStore()
+    {
+        var service = NewService(out var store);
+        var target = service.AddItem("删了又撤")!;
+        service.DeleteItem(target.Id);
+        var savesBefore = store.SaveCount;
+
+        service.UndoDelete(target);
+
+        Assert.Equal(savesBefore + 1, store.SaveCount);
+        Assert.Single(store.LastSaved!.Items);
+        Assert.Equal("删了又撤", store.LastSaved.Items.Single().Text);
+    }
 }

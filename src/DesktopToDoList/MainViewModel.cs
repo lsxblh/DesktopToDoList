@@ -81,6 +81,28 @@ public sealed class MainViewModel
         Refresh();
     }
 
+    /// <summary>
+    /// 彻底删除一条（未解决区或归档区皆可）。即删即落盘，返回被删条目供撤销；
+    /// 未知 id 返回 null。删完重建列表，下面的条目自动上顶。
+    /// </summary>
+    public Item? DeleteItem(Item item)
+    {
+        var deleted = _service.DeleteItem(item.Id);
+        if (deleted is not null)
+        {
+            Refresh();
+        }
+
+        return deleted;
+    }
+
+    /// <summary>撤销删除：把被删条目原样加回，它落回原区原位。加回后重建列表。</summary>
+    public void UndoDelete(Item item)
+    {
+        _service.UndoDelete(item);
+        Refresh();
+    }
+
     private void Refresh()
     {
         OpenItems.Clear();

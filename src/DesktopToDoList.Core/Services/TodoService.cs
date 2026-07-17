@@ -200,4 +200,35 @@ public sealed class TodoService
 
         Save();
     }
+
+    /// <summary>
+    /// 彻底删除一个条目（区别于「已解决/归档」的状态流转，是从状态里抹掉）。未解决区与
+    /// 归档区的条目都可删。即删即落盘（见 tickets T7 落盘决策：整份状态单文件保存，无法
+    /// 延迟到撤销超时才落盘），并返回被删条目对象供 UI 在撤销窗口内 <see cref="UndoDelete"/>。
+    /// 未知 id 则返回 null、不持久化。删除只移除条目，不触碰其 <see cref="Item.Status"/>/
+    /// <see cref="Item.Order"/>/<see cref="Item.ResolvedAt"/>，故撤销时能原样落回原区原位。
+    /// </summary>
+    public Item? DeleteItem(Guid id)
+    {
+        var item = _state.Items.FirstOrDefault(i => i.Id == id);
+        if (item is null)
+        {
+            return null;
+        }
+
+        _state.Items.Remove(item);
+        Save();
+        return item;
+    }
+
+    /// <summary>
+    /// 撤销一次删除：把 <see cref="DeleteItem"/> 返回的条目原样加回并持久化。条目自身的
+    /// 状态与次序值未在删除时改动，故未解决条目落回原来的相对位置、已解决条目回到归档区。
+    /// 超时未撤销则由 UI 丢弃该引用、不再调用此方法（超时属 UI 职责，不碰服务层）。
+    /// </summary>
+    public void UndoDelete(Item item)
+    {
+        _state.Items.Add(item);
+        Save();
+    }
 }

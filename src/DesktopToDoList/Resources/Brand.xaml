@@ -16,6 +16,14 @@
     <Color x:Key="AccentColor">#d97757</Color>
     <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
 
+    <!-- 危险红：删除（垃圾桶）专用，比强调橙更警示 -->
+    <Color x:Key="DangerColor">#c0392b</Color>
+    <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}" />
+
+    <!-- 危险红的浅色调：垃圾桶悬停底色 -->
+    <Color x:Key="DangerHoverColor">#f2d7d3</Color>
+    <SolidColorBrush x:Key="DangerHoverBrush" Color="{StaticResource DangerHoverColor}" />
+
     <!-- 次级中灰：占位符、次要文字 -->
     <Color x:Key="MutedColor">#b0aea5</Color>
     <SolidColorBrush x:Key="MutedBrush" Color="{StaticResource MutedColor}" />
@@ -90,6 +98,70 @@
                                       HorizontalScrollBarVisibility="Disabled"
                                       VerticalScrollBarVisibility="Auto" />
                     </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- 删除用的垃圾桶按钮(T7):自绘极简模板,平时透明底、危险红字形,
+         悬停时浅红底加深以示可点。字形取 Segoe MDL2 Assets 的垃圾桶 
+         (本项目只跑 Win10,系统自带此字体可靠)。未解决区/归档区共用此样式,
+         未解决区实例把 FontSize 调小些(见 MainWindow)。与项目「品牌配色须自绘
+         ControlTemplate」约定一致——不指望属性覆盖默认按钮的系统色。 -->
+    <Style x:Key="TrashButtonStyle" TargetType="Button">
+        <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+        <Setter Property="Content" Value="&#xE74D;" />
+        <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="4,2" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="ToolTip" Value="删除（可撤销）" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            Padding="{TemplateBinding Padding}"
+                            CornerRadius="3"
+                            SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource DangerHoverBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- 文字链接式按钮(T7 撤销条的「撤销」):自绘极简模板,平时透明底,
+         悬停浅灰底以示可点。与「垃圾桶须自绘」同因——默认 Button 模板把
+         hover/focus 底色硬绑系统蓝灰,外部属性盖不掉,换机器会露系统色。 -->
+    <Style x:Key="LinkButtonStyle" TargetType="Button">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            Padding="{TemplateBinding Padding}"
+                            CornerRadius="3"
+                            SnapsToDevicePixels="True">
+                        <ContentPresenter HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background"
+                                    Value="{StaticResource LightGrayBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

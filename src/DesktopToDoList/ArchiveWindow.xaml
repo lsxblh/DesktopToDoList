@@ -19,7 +19,9 @@
                    FontSize="15"
                    Foreground="{StaticResource TextBrush}"
                    Margin="0,0,0,8" />
-        <!-- 已解决条目按解决时间降序；每项带「恢复」按钮，恢复后重回主列表。 -->
+        <!-- 删除撤销提示条:停靠底部,平时 Collapsed 不占位;删除后弹出。与主挂件共用 UndoBar。 -->
+        <local:UndoBar x:Name="UndoBarControl" DockPanel.Dock="Bottom" />
+        <!-- 已解决条目按解决时间降序；每项带「恢复」按钮，恢复后重回主列表；最右一个垃圾桶彻底删除。 -->
         <ListBox ItemsSource="{Binding ResolvedItems}"
                  Background="Transparent"
                  BorderThickness="0"
@@ -27,6 +29,12 @@
             <ListBox.ItemTemplate>
                 <DataTemplate>
                     <DockPanel LastChildFill="True">
+                        <!-- 垃圾桶删除(US 16):放最右,清理归档区旧条目,可撤销。须在恢复按钮之前声明才靠最右。 -->
+                        <Button DockPanel.Dock="Right"
+                                Style="{StaticResource TrashButtonStyle}"
+                                Click="ItemDeleteButton_Click"
+                                VerticalAlignment="Center"
+                                Margin="6,0,0,0" />
                         <Button DockPanel.Dock="Right"
                                 Content="恢复"
                                 Click="RestoreButton_Click"
