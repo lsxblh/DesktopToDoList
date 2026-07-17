@@ -37,7 +37,7 @@ docs/adr/                         # 架构决策记录
   0003-anthropic-brand-styling.md      # Anthropic 品牌视觉
 .scratch/desktop-todo-mvp/       # 本地 issue tracker
   PRD.md                          # 首版规格(34 条 user story)
-  tickets.md                      # 9 个垂直切片工单(T1–T8 已完成, frontier 为 T9)
+  tickets.md                      # 9 个垂直切片工单(进度见文件内,勿在此复述)
 docs/agents/                     # skill 配置(issue-tracker / triage / domain)
 ```
 
@@ -98,7 +98,7 @@ DOTNET="C:\Program Files\dotnet\dotnet.exe"
 - **数据文件**:JSON 存到 `%APPDATA%` 下的应用专属目录,不要存在 exe 同级(单文件发布时可能是临时解压目录)。写入用临时文件 + flush + 原子重命名替换(ADR-0002),防写入中断损坏。
 - **WPF 品牌配色须自绘 `ControlTemplate`**:WPF 控件默认模板把状态色(ListBox 选中/悬停、TextBox hover/focus 边框)硬绑系统色,外部属性/触发器在部分主题下会被盖掉、"在别人机器上又变蓝"。凡需品牌配色的控件一律自绘极简模板放进 `Brand.xaml`(已有 `BrandListBoxItemStyle`、`ItemTextBoxStyle`),后续新控件默认按此假设,别指望属性覆盖。
 - **WPF 就地编辑交互约定**(T5):绑定用 `OneWay`,还原文本走 `SetCurrentValue` 不用 `box.Text=`(后者清除绑定);提交后主动移焦(否则光标仍闪);点不可获焦处不触发 `LostFocus`,须窗口级 `PreviewMouseDown` 兜底提交。此类 UI 交互单测覆盖不到(PRD 定 UI 不写自动化测试),**改完必手测**。
-- **WPF 拖放排序交互约定**(T6):ListBox 无内建重排,手动实现(按下记候选 → 超 `SystemParameters.MinimumVertical/HorizontalDragDistance` 阈值才启 `DoDragDrop`,以区分拖动与点击/双击;`Drop` 里算目标索引调服务层 `MoveItem`)。两坑手测才暴露:①`DoDragDrop` 独占鼠标致滚轮失效、长列表够不到底部,须在 `DragOver` 指针近上/下边缘时 `ScrollToVerticalOffset` 自动滚动;②落点→服务层最终索引的映射须按拖动方向修正(向下拖 `to-1`、向上拖 `to`)否则方向不对称。服务层 `MoveItem` 契约是"移到最终索引"(移除后按最终位置算),UI 落点映射是它的调用方职责。同样**改完必手测**。
+- **WPF 拖放排序交互约定**(T6):ListBox 无内建重排,手动实现(按下记候选 → 超 `SystemParameters.MinimumVertical/HorizontalDragDistance` 阈值才启 `DoDragDrop`,以区分拖动与点击/双击;`Drop` 里算目标索引调服务层 `MoveItem`)。两坑手测才暴露:①`DoDragDrop` 独占鼠标致滚轮失效、长列表够不到底部,须在 `DragOver` 指针近上/下边缘时 `ScrollToVerticalOffset` 自动滚动;②落点→服务层最终索引的映射**与拖动方向无关,直接用命中目标的视觉行索引 `to`**——`ItemFromEventSource` 取的是指针正下方那行、`to` 无偏移;`MoveItem` 契约是"移除源后按最终索引插入",向下拖时移除源不影响目标索引、向上拖亦然,故都用 `to`、不减一。**⚠️ 曾误写成"向下拖 `to-1`",是 off-by-one bug(相邻一格向下拖会触发 `newIndex==oldIndex` 短路而原地不动),已由 `/diagnosing-bugs` 坐实修复(commit `b72886b`);早期"手测方向对称需 -1"的说法是错觉,勿回退。**服务层 `MoveItem` 契约是"移到最终索引",UI 落点映射是它的调用方职责。此类 UI 交互单测覆盖不到,**改完必手测**。
 - **删除+撤销落盘决策**(T7):整份状态单文件保存,**无法「延迟到撤销超时才落盘」**(撤销窗口内任何其他操作都会 `Save()` 整份 state,顺手把待删条目写回或抹掉)。故 `DeleteItem(id)` **即删即落盘**、返回被删条目对象(内存留引用供撤销);`UndoDelete(item)` 把该对象原样加回并落盘(删除不改 `Status`/`Order`/`ResolvedAt`,自然落回原区原位);**超时是纯 UI 职责**——计时器到点仅丢弃内存引用、隐藏提示条,不碰服务层。代价:删后立刻断电则条目真没了(撤销是即时误点补救,非跨崩溃保险)。撤销提示条抽成可复用 `UndoBar` UserControl,主挂件与归档窗各持独立实例、共享同一 ViewModel(跨窗互不串扰),控件 `Unloaded` 时停表。垃圾桶/撤销按钮同样走 `Brand.xaml` 自绘模板(防默认 Button 露系统蓝灰),拖放起手避让垃圾桶。
 
 ## 本仓库红线(继承自工作区约定)
@@ -127,4 +127,4 @@ issue/工单以本地 markdown 文件存于仓库内 `.scratch/<feature>/`(无�
 - `CONTEXT.md` —— 领域术语,实现/工单命名一律遵此,勿漂移到被规避的同义词
 - `docs/adr/0001~0003` —— 桌面小组件 / 单文件原子写 / Anthropic 视觉,三项核心决策
 - `.scratch/desktop-todo-mvp/PRD.md` —— 首版规格与测试决策
-- `.scratch/desktop-todo-mvp/tickets.md` —— 9 个工单,T1–T8 已完成,frontier 为 T9,每单前 `/clear` 独占上下文
+- `.scratch/desktop-todo-mvp/tickets.md` —— 9 个工单(实时进度、依赖图、每单验收与手测记录以文件内为准),每单前 `/clear` 独占上下文
