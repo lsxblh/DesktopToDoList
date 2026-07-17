@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目状态
 
-**T1–T7 已完成**,服务层 xUnit **53 个测试全绿**、逐单端到端手测通过。已建成的能力:骨架管线(领域模型→存储→服务层→测试→UI)、Anthropic 品牌样式、桌面沉底小组件、勾选归档+恢复、就地编辑、拖拽排序、删除+撤销。**frontier 为 T8(开机自启,T3 已解锁) / T9(归档区自动清理保留最近 N 条,用户追加需求,T7 已解锁)**。
+**实时进度(完成到哪单、当前 frontier、每单验收与手测记录)以 `.scratch/desktop-todo-mvp/tickets.md` 为准**(含依赖图),本文不复述、以免过时。逐单 commit 见 `git log`。
 
-每单的实现细节、踩坑与决策**已分散落档,不在本文复述**:通用坑与交互约定见下方「关键实现约定」段;三项核心决策见 `docs/adr/`;每单的 What/验收/手测记录见 `.scratch/desktop-todo-mvp/tickets.md`(含依赖图);逐单 commit 见 `git log`。这些文档记录的是**已确认的决策**,供后续实例直接照此动手,不要再重新征询这些已定项。**每单前 `/clear` 独占上下文。**
+不随进度变化的经验则各有归处,动手前照此、不要再重新征询这些已定项:通用坑与交互约定见下方「关键实现约定」段;三项核心决策见 `docs/adr/`;领域术语见 `CONTEXT.md`。**每单前 `/clear` 独占上下文。**
 
 ## 项目结构
 
