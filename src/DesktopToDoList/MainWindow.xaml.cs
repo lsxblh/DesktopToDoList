@@ -233,10 +233,13 @@ public partial class MainWindow : Window
         if (ItemFromEventSource(e.OriginalSource) is Core.Model.Item target)
         {
             var to = _viewModel.OpenItems.IndexOf(target);
-            // MoveItem 的 newIndex 是移除 dragged 后的最终落位。向下拖（源在目标之上）时，
-            // 移除源会让目标上移一位，故 -1 才能让 dragged 恰好落在目标原来的视觉行；
-            // 向上拖时目标不受移除影响，直接用其索引。保证「拖到哪条上就落到哪条位置」。
-            targetIndex = to > fromIndex ? to - 1 : to;
+            // MoveItem 的 newIndex 是「移除 dragged 后」列表里的插入位。无论拖动方向，直接用
+            // 目标的视觉索引 to 即可让 dragged 落到目标原来的视觉行、目标顺势让位：
+            // 向下拖（源在目标之上）时，移除源使目标上移到 to-1，把 dragged 插在 to 恰好落其后=原视觉行；
+            // 向上拖（源在目标之下）时，移除源不影响目标，插在 to 即目标原位。故不分方向、不减一。
+            // （早期 `to > fromIndex ? to-1 : to` 把方向修正写反，向下拖相邻一格会触发 MoveItem
+            //  的 newIndex==oldIndex 短路而原地不动，见 /diagnosing-bugs 结论。）
+            targetIndex = to;
         }
         else
         {

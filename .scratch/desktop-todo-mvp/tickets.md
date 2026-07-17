@@ -159,3 +159,14 @@ T1 ──┬── T2 视觉基础 ✅
 - [x] 覆盖：本项为 PRD 外的用户追加需求（归档区维护），非既有 US
 
 **实现记录**：`PruneArchive()` 按 `ResolvedAt` 降序 `Skip(MaxArchived)` 移除更旧的。`ResolvedAt` 为 null 的归档条目（理论态，正常流程 T4 必写时间戳）在降序中排队尾、被当最旧优先清除——符合「无时间戳=老数据先清」直觉，与展示属性 `ResolvedItems` 同一排序、删的与列表底部显示的是同一批。**code-review（两轴 + 对抗 bug 轴）通过**：Standards 0 硬违规、Spec 0 缺失/0 scope creep/0 正确性缺陷；对抗排查确认 null 排序方向、恰好 N 边界、只删最旧、只动归档、未超不落盘均正确。
+
+---
+
+## 未来待办方向（首版收口后攒的，非工单，动手前先走 /triage 或 /grill-with-docs 立项）
+
+首版 T1–T9 全清后陆续发现/认可的方向，**当前一律不做**，记此备忘。真要做时从这里起手、按 Matt Pocock 流程重新立项，别直接开工。
+
+- **【真 bug，已修 / 但留了架构债】拖放落点映射下沉为可测纯函数**：`/code-review` + `/diagnosing-bugs` 抓到并修复了 `OpenList_Drop` 向下拖 `to-1` 方向修正写反的 off-by-one（相邻一格向下拖会原地不动），已改为 `targetIndex = to`。但落点→`MoveItem` newIndex 的映射逻辑仍埋在 WPF 事件处理器里，是**全项目唯一没有测试接缝的地方**——服务层 `MoveItem` 8 个绿测漏掉了这个 bug 就是明证。方向：把映射抽成 Core 里的纯函数（输入 fromIndex/to/count → 输出 newIndex），补回归测试，消除这个盲区。属 `/improve-codebase-architecture` 范畴的小改。（详见 memory `desktop-todo-drag-drop-offby-one-and-untestable-seam`）
+- **【手感】状态流转动画 + 拖放丝滑化**：勾选归档时「一条长横线串住该条、掉落进归档区」的过渡；拖拽排序当前无动画、偏生硬。**手测复核后用户进一步明确诉求**（2026-07-17）：当前落点靠鼠标在某条上半/下半试探、无任何视觉提示，觉得「不直观、要上一点下一点凑位置」；期望业界标准的拖放交互——**拖动时显示插入线指示落点、悬停时上下两条实时让路（带动画）、松手落到所见位置**，这样落点可预测。用户认可但明确归后期。（详见 memory `desktop-todo-future-polish`）
+- **【手感】拖到列表上方也落到顶部**：顶部条目往上拖时鼠标易滑出列表到输入框/顶栏区，当前 `DragOver` 在列表外返回 None、松手放回（安全取消，无数据损坏）。要「拖到上方也落顶」需给输入框区加 AllowDrop。（详见 memory `desktop-todo-future-polish`）
+- **【标准】归档窗「恢复」按钮补自绘 ControlTemplate**：`ArchiveWindow.xaml` 的恢复按钮挂了品牌色但走默认 Button 模板，hover/focus 状态色仍被系统硬绑，在没装本机主题的机器上会露系统蓝灰。与项目「品牌配色须自绘 ControlTemplate」约定不一致（同窗垃圾桶按钮、主窗撤销按钮都已正确自绘）。`/code-review` Standards 轴发现，确定要修的小改。
