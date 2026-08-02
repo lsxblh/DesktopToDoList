@@ -1,4 +1,3 @@
-using System.IO;
 using System.Windows;
 using DesktopToDoList.Core.Services;
 using DesktopToDoList.Core.Storage;
@@ -14,10 +13,10 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
-        var dataDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "DesktopToDoList");
-        var store = new JsonStateStore(Path.Combine(dataDir, "todolist.json"));
+        // 数据文件路径走 Core 共享的 AppDataPaths，跟 CLI 一致 —— spec 决策「自审补 2」
+        // 明文要求「CLI 和 GUI 不能各拼路径」。两条路径逻辑并行一旦 Core 侧调整
+        // （跨平台 / 拆分数据目录等）GUI 会静默漂移。
+        var store = new JsonStateStore(AppDataPaths.TodoListJsonPath);
 
         var service = new TodoService(store, new RegistryAutostartManager());
         service.Load();
