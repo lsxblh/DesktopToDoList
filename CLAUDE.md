@@ -4,7 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目状态
 
-**实时进度(完成到哪单、当前 frontier、每单验收与手测记录)以 `.scratch/desktop-todo-mvp/tickets.md` 为准**(含依赖图),本文不复述、以免过时。逐单 commit 见 `git log`。
+**MVP 已收尾**:v1.0.0,2026-07-17 发布,9 个工单全绿。复盘见 `docs/项目经历回顾.md`,历史进度见 `.scratch/desktop-todo-mvp/tickets.md`(dependency graph / 验收 / 手测记录)。
+
+**新 scope(进行中)**:CLI 子项目(`todo.exe`),让各类 agent 帮用户管理 todo;规划档见 `.scratch/desktop-todo-cli/`(decisions / spec / handoff / tickets),开 T1 前先过 spec 的 review gate。
+
+逐单 commit 见 `git log`。
 
 不随进度变化的经验则各有归处,动手前照此、不要再重新征询这些已定项:通用坑与交互约定见下方「关键实现约定」段;三项核心决策见 `docs/adr/`;领域术语见 `CONTEXT.md`。**每单前 `/clear` 独占上下文。**
 
@@ -51,6 +55,8 @@ Windows 桌面便签式待办应用。核心场景:随手记"学习中发现的�
 
 - **C# WPF (.NET 8)** —— 原生桌面体验,单文件可执行,依赖本机已装的 WindowsDesktop 运行时
 - **本地 JSON 文件存储** —— 简单、离线、易备份,不引数据库、不做云同步
+  - 数据文件:`%APPDATA%\DesktopToDoList\todolist.json`(跨平台 fallback `~/.config/DesktopToDoList/todolist.json`)
+  - **单文件 + 临时文件 + 原子重命名**(见 ADR-0002);**CLI 必须复用 `JsonStateStore`,不得自造写盘**
 
 ## 功能范围(已定)
 
@@ -126,5 +132,6 @@ issue/工单以本地 markdown 文件存于仓库内 `.scratch/<feature>/`(无�
 
 - `CONTEXT.md` —— 领域术语,实现/工单命名一律遵此,勿漂移到被规避的同义词
 - `docs/adr/0001~0003` —— 桌面小组件 / 单文件原子写 / Anthropic 视觉,三项核心决策
+- `docs/项目经历回顾.md` —— v1.0.0 复盘(做对的事 + 踩过的坎);**新 scope 立项前读一下**,免重蹈覆辙
 - `.scratch/desktop-todo-mvp/PRD.md` —— 首版规格与测试决策
-- `.scratch/desktop-todo-mvp/tickets.md` —— 9 个工单(实时进度、依赖图、每单验收与手测记录以文件内为准),每单前 `/clear` 独占上下文
+- `.scratch/desktop-todo-mvp/tickets.md` —— 9 个工单历史记录(dependency graph / 验收 / 手测记录以文件内为准),每单前 `/clear` 独占上下文
