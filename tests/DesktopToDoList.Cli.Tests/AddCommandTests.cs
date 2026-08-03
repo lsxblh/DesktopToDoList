@@ -127,6 +127,23 @@ public class AddCommandTests
     }
 
     [Fact]
+    public void Add_ReadFailure_WritesIoReadAndReturnsTwo()
+    {
+        // Load 失败应被映射为 E_IO_READ（区别于 Save 失败的 E_IO_WRITE）；
+        // 退出码 2 = 基础设施错（决策 6）。只有加了 _service.Load() 后这条才测试到。
+        var (cmd, stdout, stderr, store, _) = NewCommand();
+        store.ReadFailure = () => new IOException("permission denied (read)");
+
+        var exit = cmd.Handle("任何文本");
+
+        Assert.Equal(2, exit);
+        Assert.Contains("\"code\": \"E_IO_READ\"", stderr.ToString());
+        Assert.Contains("permission denied (read)", stderr.ToString());
+        Assert.Empty(stdout.ToString());
+        Assert.Equal(0, store.SaveCount);
+    }
+
+    [Fact]
     public void Add_WriteFailure_WritesIoWriteAndReturnsTwo()
     {
         // Save 失败应被映射为 E_IO_WRITE（区别于 Load 失败的 E_IO_READ）；

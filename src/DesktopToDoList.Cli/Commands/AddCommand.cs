@@ -14,15 +14,18 @@ namespace DesktopToDoList.Cli.Commands;
 /// <list type="bullet">
 ///   <item>0 成功 → <c>{"ok":true,"data":&lt;Item&gt;}</c> 到 stdout</item>
 ///   <item>1 业务参数错（<see cref="TodoService.AddItem"/> 返 null 即空/纯空白文本） → <c>E_ARG_EMPTY</c> 到 stderr</item>
-///   <item>2 基础设施错（AddItem 内 Save 抛 IO 异常） → <c>E_IO_WRITE</c> 到 stderr</item>
+///   <item>2 基础设施错（Load 抛 IO 异常 → <c>E_IO_READ</c>；Save 抛 IO 异常 → <c>E_IO_WRITE</c>）到 stderr</item>
 /// </list>
 /// </para>
 /// <para>
-/// <b>不调 <see cref="TodoService.Load"/></b>：spec T2 line 44 只写"调
-/// <c>TodoService.AddItem(text)</c>"，且 T1 票面已声明 Load 由 T3 ADR-0004 的
-/// mtime+reload 机制统一处理。Add 不需要触发读盘（写失败的 E_IO_WRITE 走 Save 抛
-/// 异常即可），故不在此提前打 Load 桩 —— 让 T3 改 TodoService 时少一处回头收尾。
-/// ListCommand 反之需要调 Load 才能让 E_IO_READ 在 CLI 这层被触发并测到。
+/// <b>为什么 Handle 内先 <see cref="TodoService.Load"/></b>：CLI 进程每次启动
+/// <c>TodoService</c> 构造时内建 state 为空（<c>new AppState()</c>），不 Load
+/// 就直接 AddItem → Save 会把磁盘上已有的数据全部覆盖为"只有这条新条目 + 空窗口
+/// + 空设置"，造成跨进程数据丢失。这不是 T1 计划里说的"Load 由 T3 mtime+reload
+/// 统一处理"的范围 —— 那条计划指的是 GUI 端避免 stale read 的时机优化，不是指
+/// CLI 要不要初始加载。CLI 任何写命令的 Handle 都必须先 Load，否则每调用一次
+/// 就丢弃磁盘上全部旧数据。T3 改 TodoService 构造签名（mtime+reload-if-stale）
+/// 时，这里的 Load() 调法同步调整（可能改成 LoadIfStale() 或构造自动 Load）。
 /// </para>
 /// </summary>
 public sealed class AddCommand
@@ -45,6 +48,16 @@ public sealed class AddCommand
     /// </summary>
     public int Handle(string text)
     {
+        try
+        {
+            _service.Load();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ResponseWriter.WriteError(_stderr, "E_IO_READ", ex.Message);
+            return 2;
+        }
+
         Core.Model.Item? item;
         try
         {
