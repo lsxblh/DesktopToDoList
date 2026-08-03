@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using DesktopToDoList.Core.Model;
 
 namespace DesktopToDoList.Core.Storage;
@@ -7,16 +6,11 @@ namespace DesktopToDoList.Core.Storage;
 /// <summary>
 /// 生产存储：单个 JSON 文件 + 原子写（临时文件 + flush + 重命名替换，见 ADR-0002）。
 /// 文件缺失或损坏时降级为空列表 + 默认设置，不抛异常。
+/// 序列化选项复用 <see cref="CoreJson.Options"/>，CLI 输出与磁盘文件保持字节级一致。
 /// </summary>
 public sealed class JsonStateStore : IStateStore
 {
     private readonly string _filePath;
-
-    private static readonly JsonSerializerOptions Options = new()
-    {
-        WriteIndented = true,
-        Converters = { new JsonStringEnumConverter() }
-    };
 
     public JsonStateStore(string filePath)
     {
@@ -33,7 +27,7 @@ public sealed class JsonStateStore : IStateStore
             }
 
             var json = File.ReadAllText(_filePath);
-            var state = JsonSerializer.Deserialize<AppState>(json, Options) ?? new AppState();
+            var state = JsonSerializer.Deserialize<AppState>(json, CoreJson.Options) ?? new AppState();
 
             // System.Text.Json 会用 JSON 里的显式 null 覆盖属性默认值。兜底各段，
             // 否则手改/损坏文件里的 "Items": null 会让下游访问时 NRE（违反降级承诺）。
@@ -57,7 +51,7 @@ public sealed class JsonStateStore : IStateStore
             Directory.CreateDirectory(dir);
         }
 
-        var json = JsonSerializer.Serialize(state, Options);
+        var json = JsonSerializer.Serialize(state, CoreJson.Options);
         var tempPath = _filePath + ".tmp";
 
         using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))

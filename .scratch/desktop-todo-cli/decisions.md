@@ -212,3 +212,30 @@
 - JSON 损坏时 `list` 静默返空数组,agent 无感知 → 留 C 那一轮 ADR 决定"数据完整性怎么告知 agent"(可能加 `{"ok": true, "data": [], "warnings": ["data file corrupted, treated as empty"]}` 之类)
 - mtime 100ms 粒度 + 跨进程原子写 race → 这就是 C 设计要拍的核心,决策 3 留位
 - ID 前缀歧义策略(v0.1 加 `resolve <id>` 时拍)→ error code 已在 #2 预留
+
+---
+
+## 决策 15:`CoreJson.Options` 加 `UnsafeRelaxedJsonEscaping` 编码器(T2 落地,T1 走流程的延续)
+
+**拍板**:`CoreJson.Options` 显式设 `Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping`,写出去的中文 / Emoji 等非 ASCII 字符保持字面 UTF-8 字节,不再 escape 成 `\uXXXX`。
+
+**触发**:
+- T2 acceptance 要求 "中文 todo 在 UTF-8 终端显示正确"。`Console.OutputEncoding = UTF8` 只保证控制台能解 UTF-8 字节,不能把 `查` 还原成 `查` —— 那个 escape 序列是字面 6 个 ASCII 字符,任何 console encoding 都显示成字面 6 字符。要在终端看到 `查` 就必须让 JSON 输出里直接含 UTF-8 字节,即改 encoder。
+- T1 的 `CoreJson.Options` 走 `JavaScriptEncoder.Default`(默认 escape 非 ASCII),CLI 输出会写 `"查"`,终端显示成 `查`,违反 acceptance。
+
+**Schema 影响**(forward-only,不是破坏性变更):
+- 旧磁盘文件含 `查` 序列 → 新代码读侧仍可正确反序列化为字符串 `查`(标准 JSON 解析保证)。
+- 新磁盘文件含字面 `查` 字符 → 旧代码(GUI v1.0.0)读侧同样可正确反序列化为字符串 `查`。
+- 字节层面磁盘文件形态变了;解析语义层面无任何变化。Agent 离线 grep 旧 / 新文件会看到不同形态,但下游解析代码不受影响。
+
+**为什么不另起一个 options**(更"零侵入"):
+- spec 决策 F 明确写 "CLI 不得自己 `new JsonSerializerOptions`,直接 `JsonSerializer.Serialize(obj, CoreJson.Options)`" —— 派生一个 CLI-only options 即"自己 new",违反 spec 约束。
+- 派生还会造成磁盘文件(\uXXXX)与 CLI 输出(查)两套形态,反而增加 agent 解析侧的认知负担。统一更好。
+
+**走流程记录**(本决策是这条 schema 变更的留痕):
+- 改动落在 `src/DesktopToDoList.Core/Storage/CoreJson.cs`,`Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping` 一行 + 注释解释。
+- 用户知情:本 decisions.md 即"前向兼容性约束"那一段已隐含"改 CoreJson.Options 须走流程",本决策是该流程的一次应用。
+- 改前曾在 T2 端到端手测确认旧 / 新形态在终端 / 解析两端均行为正确(已通过 17 个 CLI 单测 + 手测 `todo add "查 Rust 生命周期"` / `todo list` 在 UTF-8 终端显示中文)。
+
+**未来如要再调**:
+- 仍走 decisions.md 加新决策 + 在 `CoreJson.cs` 注释里同步更新。

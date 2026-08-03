@@ -29,6 +29,7 @@ public static class Program
 
         var builder = new CommandLineBuilder(rootCommand)
             .UseDefaults() // 启用 --help / --version / parse error reporting
+            .UseExceptionHandler(CliExceptionHandler.Adapt) // E_UNEXPECTED 接管（决策 14）
             .UseHelpBuilder(context => new TodoHelpBuilder(
                 LocalizationResources.Instance,
                 MaxHelpWidth));
@@ -41,8 +42,9 @@ public static class Program
 
     /// <summary>
     /// 构造 RootCommand 与装配链。T1 故意写得最小：只 new 服务 + 挂子命令，不调
-    /// <c>service.Load()</c> 等副作用方法 —— T3 改 TodoService 构造签名时一并回头改
-    /// （spec 决策 13 / haiku 审查 #9）。
+    /// <c>service.Load()</c> 等副作用方法 —— Load 由各命令的 Handle 显式触发
+    /// （T2 决定，理由见 <c>AddCommand</c> / <c>ListCommand</c> 注释）。
+    /// T3 改 TodoService 构造签名时这里同步改。
     /// </summary>
     private static RootCommand BuildRootCommand()
     {

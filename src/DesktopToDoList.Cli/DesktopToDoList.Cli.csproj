@@ -7,6 +7,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <RootNamespace>DesktopToDoList.Cli</RootNamespace>
+    <!-- 输出 exe 文件名 = todo，与 publish 部署约定对齐（spec 决策 A：
+         publish/todo.exe 与 DesktopToDoList.exe 并排）。C# 命名空间仍用
+         DesktopToDoList.Cli 避免跟项目名脱钩。 -->
+    <AssemblyName>todo</AssemblyName>
     <!-- 显式给出版本号，避免 System.CommandLine 默认从 assembly 取 InformationalVersion
          而把 .git sha 这种噪声一起打出来。 -->
     <Version>0.1.0</Version>

@@ -1,13 +1,29 @@
 using System.CommandLine;
 using System.CommandLine.Invocation;
 using System.CommandLine.IO;
+using System.IO;
+using DesktopToDoList.Cli.Protocol;
 using DesktopToDoList.Core.Services;
 
 namespace DesktopToDoList.Cli.Commands;
 
 /// <summary>
 /// <c>todo add "&lt;text&gt;"</c> —— 在未解决列表顶部插入一条新条目。
-/// MVP 范围内由 agent 调，业务实现在工单 2；本工单留接口与构造签名（见 spec 决策 13）。
+/// <para>
+/// <b>退出码</b>（spec 决策 6）：
+/// <list type="bullet">
+///   <item>0 成功 → <c>{"ok":true,"data":&lt;Item&gt;}</c> 到 stdout</item>
+///   <item>1 业务参数错（<see cref="TodoService.AddItem"/> 返 null 即空/纯空白文本） → <c>E_ARG_EMPTY</c> 到 stderr</item>
+///   <item>2 基础设施错（AddItem 内 Save 抛 IO 异常） → <c>E_IO_WRITE</c> 到 stderr</item>
+/// </list>
+/// </para>
+/// <para>
+/// <b>不调 <see cref="TodoService.Load"/></b>：spec T2 line 44 只写"调
+/// <c>TodoService.AddItem(text)</c>"，且 T1 票面已声明 Load 由 T3 ADR-0004 的
+/// mtime+reload 机制统一处理。Add 不需要触发读盘（写失败的 E_IO_WRITE 走 Save 抛
+/// 异常即可），故不在此提前打 Load 桩 —— 让 T3 改 TodoService 时少一处回头收尾。
+/// ListCommand 反之需要调 Load 才能让 E_IO_READ 在 CLI 这层被触发并测到。
+/// </para>
 /// </summary>
 public sealed class AddCommand
 {
@@ -23,14 +39,31 @@ public sealed class AddCommand
     }
 
     /// <summary>
-    /// 处理一次 add 调用。T2 落地：调 <see cref="TodoService.AddItem"/>、序列化到 stdout
-    /// 或写错误到 stderr 并返回非零退出码。本工单仅留签名。
+    /// 处理一次 add 调用。返回进程退出码（0 / 1 / 2）；不可预期异常由
+    /// <see cref="Program"/> 上的 <c>UseExceptionHandler</c> 统一接管为
+    /// <c>E_UNEXPECTED</c>（决策 14）。
     /// </summary>
-    /// <returns>进程退出码（0 = 成功，1 = 业务参数错，2 = 基础设施错）。</returns>
     public int Handle(string text)
     {
-        throw new NotImplementedException(
-            "AddCommand.Handle is not implemented yet — see T2 (CLI add+list 业务实现).");
+        Core.Model.Item? item;
+        try
+        {
+            item = _service.AddItem(text);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ResponseWriter.WriteError(_stderr, "E_IO_WRITE", ex.Message);
+            return 2;
+        }
+
+        if (item is null)
+        {
+            ResponseWriter.WriteError(_stderr, "E_ARG_EMPTY", "text must not be empty or whitespace");
+            return 1;
+        }
+
+        ResponseWriter.WriteOk(_stdout, ItemDto.From(item));
+        return 0;
     }
 
     /// <summary>
