@@ -48,6 +48,11 @@ _Avoid_: 配置(Config)、选项(Options)——统一叫"设置"
 把一个条目彻底移除（区别于"已解决/归档"，那只是换状态）。未解决区与归档区的条目都可删除。删除后底部出现"已删除 [撤销]"提示，数秒内可撤销恢复；超时后彻底消失。
 _Avoid_: 移除、清除；不要与"归档"混淆——归档是勾选后的状态流转，删除是抹掉。
 
+**来源 (Source)**：
+条目由谁添加，决定删除权限。按**入口**分：CLI 添加 = **agent**（各类 AI agent 经命令行帮用户管理 todo 的通道），GUI 添加 = **manual**。GUI 不显示来源；CLI 的 `delete` 仅限 agent 来源的**未解决**条目（"写错了要重写"的被迫让步，勾掉永远归用户本人）。旧数据文件无此字段的条目一律视为 manual。
+_Avoid_: 渠道、添加者、creator
+_Note_: 领域模型字段 `Item.Source`（`ItemSource` 枚举，默认 Manual）；CLI 输出 `"source": "manual" | "agent"`（lowercase，与 `status` 同法）。
+
 **视觉风格 (Visual Style)**：
 采用 Anthropic 官方品牌规范。暖米白底（`#faf9f5`）+ 近黑文字（`#141413`），橙色（`#d97757`）点睛，不透明背景。字体标题 Poppins、正文 Lora（本机已装，默认启用；保留 Arial/Georgia 回退链且可配置）。详见 ADR-0003。
 _Avoid_: 冷色扁平、科技蓝、暗黑主题

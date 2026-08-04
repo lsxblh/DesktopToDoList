@@ -237,7 +237,7 @@
 **走流程记录**(本决策是这条 schema 变更的留痕):
 - 改动落在 `src/DesktopToDoList.Core/Storage/CoreJson.cs`,`Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping` 一行 + 注释解释。
 - 用户知情:本 decisions.md 即"前向兼容性约束"那一段已隐含"改 CoreJson.Options 须走流程",本决策是该流程的一次应用。
-- 改前曾在 T2 端到端手测确认旧 / 新形态在终端 / 解析两端均行为正确(已通过 17 个 CLI 单测 + 手测 `todo add "查 Rust 生命周期"` / `todo list` 在 UTF-8 终端显示中文)。
+- 改前曾在 T2 端到端手测确认旧 / 新形态在终端 / 解析两端均行为正确(已通过 17 个 CLI 单测 + 手测 `todo add "查某主题"` / `todo list` 在 UTF-8 终端显示中文)。
 
 **未来如要再调**:
 - 仍走 decisions.md 加新决策 + 在 `CoreJson.cs` 注释里同步更新。

@@ -129,7 +129,7 @@
   "ok": true,
   "data": {
     "id": "12345678-1234-1234-1234-123456789012",
-    "text": "查 Rust 生命周期",
+    "text": "查某主题",
     "status": "open",
     "order": -7,
     "resolvedAt": null,
