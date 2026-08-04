@@ -17,6 +17,10 @@ public sealed class MainViewModel
         _service = service;
         OpenItems = new ObservableCollection<Item>();
         ResolvedItems = new ObservableCollection<Item>();
+        // App 启动已 Load 一次（记下 mtime）；这里再查一次若磁盘更新则 reload，
+        // 确保首帧拿到 CLI 刚写入的最新数据（ADR-0004）。LoadIfStale 后必须显式
+        // Refresh() 重建集合，否则 binding 不会自动重查（spec §G「自审补 3」）。
+        _service.LoadIfStale();
         Refresh();
     }
 
@@ -108,6 +112,22 @@ public sealed class MainViewModel
 
     /// <summary>用户从右键菜单切换开机自启：写/删注册表并持久化。</summary>
     public void SetAutostart(bool enabled) => _service.SetAutostart(enabled);
+
+    /// <summary>
+    /// 检查磁盘是否比内存新；是则 reload 并重建集合（窗口激活时调用，让「切回 GUI 就能
+    /// 看到 CLI 刚加的内容」成立——ADR-0004 触发时机从「仅 mutation 入口」扩展出
+    /// 「窗口激活」这一条）。返回是否真的 reload 了。
+    /// </summary>
+    public bool RefreshIfStale()
+    {
+        if (!_service.LoadIfStale())
+        {
+            return false;
+        }
+
+        Refresh();
+        return true;
+    }
 
     private void Refresh()
     {

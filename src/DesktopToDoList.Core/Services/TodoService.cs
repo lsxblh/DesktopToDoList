@@ -11,12 +11,15 @@ public sealed class TodoService
 {
     private readonly IStateStore _store;
     private readonly IAutostartManager _autostart;
+    private readonly string? _dataFilePath; // null → 不做 mtime 检查（测试注入 fake store 时用）
+    private DateTime? _lastKnownMtime;      // 最近一次加载时记录的文件修改时间（UTC）
     private AppState _state;
 
-    public TodoService(IStateStore store, IAutostartManager autostart)
+    public TodoService(IStateStore store, IAutostartManager autostart, string? dataFilePath = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _autostart = autostart ?? throw new ArgumentNullException(nameof(autostart));
+        _dataFilePath = dataFilePath;
         _state = new AppState();
     }
 
@@ -52,15 +55,54 @@ public sealed class TodoService
     /// </summary>
     public void SavePosition(double x, double y)
     {
+        LoadIfStale(); // 入口：防覆盖外部（CLI）写入（ADR-0004）
         _state.Window.X = x;
         _state.Window.Y = y;
         Save();
     }
 
-    /// <summary>从存储加载全部状态并重建。</summary>
+    /// <summary>从存储加载全部状态并重建，同时记录当前文件 mtime（供 <see cref="LoadIfStale"/> 判旧）。</summary>
     public void Load()
     {
         _state = _store.Load();
+        RefreshMtime();
+    }
+
+    /// <summary>
+    /// 若磁盘文件比内存新则 reload 并返回 true，否则返回 false（GUI 侧防覆盖 CLI 刚写入的内容，
+    /// 见 ADR-0004）。无数据文件路径（测试用 fake store）或文件不存在时不检查、不抛异常。
+    /// 首次启动无 mtime 记录时：只要文件存在就 reload 一次，保证首帧拿到磁盘最新数据。
+    /// </summary>
+    public bool LoadIfStale()
+    {
+        if (_dataFilePath is null)
+        {
+            return false;
+        }
+
+        if (!File.Exists(_dataFilePath))
+        {
+            return false;
+        }
+
+        var current = File.GetLastWriteTimeUtc(_dataFilePath);
+        if (_lastKnownMtime.HasValue && current <= _lastKnownMtime.Value)
+        {
+            return false;
+        }
+
+        _state = _store.Load();
+        _lastKnownMtime = current;
+        return true;
+    }
+
+    /// <summary>记录当前磁盘文件的 mtime。文件不存在时不清除旧记录——文件被删再重建后 mtime 必变，<see cref="LoadIfStale"/> 自会判出。</summary>
+    private void RefreshMtime()
+    {
+        if (_dataFilePath is not null && File.Exists(_dataFilePath))
+        {
+            _lastKnownMtime = File.GetLastWriteTimeUtc(_dataFilePath);
+        }
     }
 
     /// <summary>保存全部状态。</summary>
@@ -79,6 +121,8 @@ public sealed class TodoService
         {
             return null;
         }
+
+        LoadIfStale(); // 校验后、添加前：次序值基于 reload 后 state 计算，防覆盖外部写入（ADR-0004）
 
         var minOrder = _state.Items.Count == 0
             ? 0.0
@@ -103,6 +147,7 @@ public sealed class TodoService
     /// </summary>
     public void ResolveItem(Guid id)
     {
+        LoadIfStale(); // 入口：防覆盖外部写入（ADR-0004）
         var item = _state.Items.FirstOrDefault(i => i.Id == id && i.Status == ItemStatus.Open);
         if (item is null)
         {
@@ -120,6 +165,7 @@ public sealed class TodoService
     /// </summary>
     public void RestoreItem(Guid id)
     {
+        LoadIfStale(); // 入口：防覆盖外部写入（ADR-0004）
         var item = _state.Items.FirstOrDefault(i => i.Id == id && i.Status == ItemStatus.Resolved);
         if (item is null)
         {
@@ -144,6 +190,8 @@ public sealed class TodoService
         {
             return false;
         }
+
+        LoadIfStale(); // 校验后、编辑前：基于 reload 后 state 定位条目，防覆盖外部写入（ADR-0004）
 
         var item = _state.Items.FirstOrDefault(i => i.Id == id);
         if (item is null)
@@ -172,6 +220,7 @@ public sealed class TodoService
     /// </summary>
     public void MoveItem(Guid id, int newIndex)
     {
+        LoadIfStale(); // 入口：防覆盖外部写入（ADR-0004）
         var open = _state.Items
             .Where(i => i.Status == ItemStatus.Open)
             .OrderBy(i => i.Order)
@@ -212,6 +261,7 @@ public sealed class TodoService
     /// </summary>
     public Item? DeleteItem(Guid id)
     {
+        LoadIfStale(); // 入口：防覆盖外部写入（ADR-0004）
         var item = _state.Items.FirstOrDefault(i => i.Id == id);
         if (item is null)
         {
@@ -230,6 +280,10 @@ public sealed class TodoService
     /// </summary>
     public void UndoDelete(Item item)
     {
+        // 入口：防覆盖外部写入。ADR-0004 的方法表未列本方法，但设计原则是「每个 mutation
+        // 入口都调 LoadIfStale」——撤销同样 Save 整份 state，若磁盘已被 CLI 更新而这里不 reload，
+        // 撤销会把 CLI 刚写的内容覆盖掉。补上以保持一致性（与 DeleteItem 同属即删即落盘类）。
+        LoadIfStale();
         _state.Items.Add(item);
         Save();
     }
@@ -243,6 +297,7 @@ public sealed class TodoService
     /// </summary>
     public void PruneArchive()
     {
+        LoadIfStale(); // 入口：防覆盖外部写入（ADR-0004）
         var archived = _state.Items
             .Where(i => i.Status == ItemStatus.Resolved)
             .OrderByDescending(i => i.ResolvedAt)
@@ -271,6 +326,7 @@ public sealed class TodoService
     /// </summary>
     public void SetAutostart(bool enabled)
     {
+        LoadIfStale(); // 入口：防覆盖外部写入（ADR-0004）
         if (_state.Settings.Autostart == enabled)
         {
             return;
@@ -299,6 +355,7 @@ public sealed class TodoService
     /// </summary>
     public bool InitializeAutostart()
     {
+        LoadIfStale(); // 入口：防覆盖外部写入（ADR-0004）
         if (_state.Settings.AutostartInformed)
         {
             return false;

@@ -11,6 +11,7 @@ namespace DesktopToDoList;
 public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
+    private readonly System.Windows.Threading.DispatcherTimer _reloadTimer;
 
     public MainWindow(MainViewModel viewModel)
     {
@@ -41,6 +42,25 @@ public partial class MainWindow : Window
         }
 
         SourceInitialized += MainWindow_SourceInitialized;
+
+        // 用户切回挂件（窗口激活）时检查外部改动：磁盘已被 CLI 更新则 reload+刷新，
+        // 让「切回 GUI 就能看到 agent 刚加的内容」成立（ADR-0004 触发时机扩展，
+        // 不实时监听、仍是纯 mtime 检查）。
+        Activated += MainWindow_Activated;
+
+        // 挂件沉底（HWND_BOTTOM，ADR-0001）后只有点击它才激活，Activated 兜不住
+        // 「回到桌面看不点击」的场景。加轻量定时轮询兜底：每 2s 一次 mtime 检查，
+        // 变了才 reload+刷新（mtime 未变时零开销短路），让 CLI 新内容即使不点击
+        // 也最多延迟一个周期出现。仍是纯 mtime 检查，非 FileSystemWatcher。
+        // 用 Background 优先级：轮询只在 UI 空闲时跑，拖拽/就地编辑/渲染时
+        // 不与交互争抢线程。
+        _reloadTimer = new System.Windows.Threading.DispatcherTimer(
+            System.Windows.Threading.DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromSeconds(2)
+        };
+        _reloadTimer.Tick += (_, _) => _viewModel.RefreshIfStale();
+        _reloadTimer.Start();
     }
 
     /// <summary>
@@ -65,6 +85,12 @@ public partial class MainWindow : Window
         // 让挂件沉到最底层，工作时被其他窗口盖住、回到桌面即可见（ADR-0001）。
         var handle = new WindowInteropHelper(this).Handle;
         DesktopSinker.Sink(handle);
+    }
+
+    /// <summary>窗口重新激活（用户从别处切回挂件）：若磁盘比内存新则 reload 刷新，让 CLI 刚加的内容立即可见。</summary>
+    private void MainWindow_Activated(object? sender, EventArgs e)
+    {
+        _viewModel.RefreshIfStale();
     }
 
     private void DragBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

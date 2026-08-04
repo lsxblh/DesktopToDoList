@@ -18,7 +18,8 @@ public partial class App : Application
         // （跨平台 / 拆分数据目录等）GUI 会静默漂移。
         var store = new JsonStateStore(AppDataPaths.TodoListJsonPath);
 
-        var service = new TodoService(store, new RegistryAutostartManager());
+        // 第三参数 = 数据文件路径，启用 TodoService 的 mtime 跟踪 + LoadIfStale（ADR-0004）。
+        var service = new TodoService(store, new RegistryAutostartManager(), AppDataPaths.TodoListJsonPath);
         service.Load();
 
         // 启动清理归档区：只保留最近解决的若干条，删更旧的（T9，后台自动、不可撤销）。

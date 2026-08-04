@@ -13,8 +13,8 @@ namespace DesktopToDoList.Cli;
 
 /// <summary>
 /// CLI 入口。装配顺序：<c>JsonStateStore → TodoService → AddCommand / ListCommand → RootCommand</c>。
-/// 注意：<see cref="TodoService"/> 构造签名在 T3 之前不稳定（GUI 一致性 C 可能加新依赖），
-/// 故此处故意写得最小 —— T3 落 ADR 后回头最终定（spec 决策 13 / haiku 审查 #9）。
+/// TodoService 的 mtime/reload-if-stale（GUI 一致性 C，ADR-0004）已随 T3 落地，
+/// 装配链在此最终定型：TodoService 第三参数传数据文件路径。
 /// </summary>
 public static class Program
 {
@@ -41,19 +41,19 @@ public static class Program
     private const int MaxHelpWidth = 80;
 
     /// <summary>
-    /// 构造 RootCommand 与装配链。T1 故意写得最小：只 new 服务 + 挂子命令，不调
-    /// <c>service.Load()</c> 等副作用方法 —— Load 由各命令的 Handle 显式触发
-    /// （T2 决定，理由见 <c>AddCommand</c> / <c>ListCommand</c> 注释）。
-    /// T3 改 TodoService 构造签名时这里同步改。
+    /// 构造 RootCommand 与装配链。T1 故意写得最小；T3（ADR-0004）给 TodoService 加
+    /// mtime 跟踪后，此处传入数据文件路径——CLI 命令的 Handle 仍显式调
+    /// <c>service.Load()</c> 无条件加载（CLI 进程短命、每次启动 state 为空），
+    /// <c>LoadIfStale()</c> 是 GUI 侧的增量检查，不替代 CLI 的 Load()。
     /// </summary>
     private static RootCommand BuildRootCommand()
     {
-        // TodoService 当前构造签名是 (IStateStore, IAutostartManager)。CLI 不需要自启
-        // （CLI 进程短命，不该在用户登录时启动），传一个永远 no-op 的自启 fake 即可。
-        // T3 改 TodoService 构造签名时这里同步改。
+        // 数据文件路径与 GUI 共用 Core 的 AppDataPaths（spec「自审补 2」）。
+        // TodoService 第三参数 = 数据文件路径：CLI 传真实 path 使 mtime 跟踪可用，
+        // 但 CLI 命令 Handle 调的是 Load() 而非 LoadIfStale()，故不参与 CLI 判旧逻辑。
         var store = new JsonStateStore(AppDataPaths.TodoListJsonPath);
         var autostart = new NullAutostartManager();
-        var service = new TodoService(store, autostart);
+        var service = new TodoService(store, autostart, AppDataPaths.TodoListJsonPath);
 
         var root = new RootCommand("DesktopToDoList CLI —— 让 agent 帮用户管理 todo");
 

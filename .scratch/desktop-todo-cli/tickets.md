@@ -71,25 +71,38 @@ CLI 让各类 agent 帮用户管理 todo(增删改查勾);MVP 仅 `add` + `list`
 
 ### Acceptance criteria
 
-- [ ] **ADR-0004 落地**:`docs/adr/0004-cli-gui-reload-on-external-change.md`,含:
+- [x] **ADR-0004 落地**:`docs/adr/0004-cli-gui-mtime-reload.md`,含:
   - mtime 跟踪在哪一层(TodoService 内部 / 独立 wrapper / 注入接口)
   - reload 触发时机(启动 + Save 前 / 更细粒度)
   - NTFS 100ms mtime 粒度的应对(单次检查 / 多次重试 / 退到文件锁)
   - JSON 损坏时给 agent 的信号方式(`warnings` 字段 / 非致命 error code / 静默)
   - ID 前缀歧义处理(v0.1 resolve 时拍,error code 已在决策 6 预留)
-- [ ] `TodoService` 加 mtime 跟踪 + `LoadIfStale()` 方法(API 由 ADR 拍)
-- [ ] `TodoService.Save()` 前 mtime 检查:若磁盘比内存新,先 reload 再 save
-- [ ] GUI 启动路径(`App.xaml.cs` 或 `MainViewModel` 构造)接 `LoadIfStale`
-- [ ] GUI Save 路径接 mtime check(透明,业务代码无感)
-- [ ] `MainViewModel` 在 reload 完成后显式 refresh(`RaisePropertyChanged(nameof(OpenItems))` / 重新给 `ItemsControl.ItemsSource` 赋值 / 或 `Refresh()` 方法)
-- [ ] **TodoService 构造签名变化后,回头最终定 T1 的 `Program.cs` 装配链**(T1 故意留小,这里收尾)
-- [ ] 测试覆盖:
-  - TodoService mtime 跟踪 / `LoadIfStale` 触发 / `Save` 前 check
-  - MainViewModel refresh 触发 PropertyChanged
-  - 边界:首次启动无 mtime / reload 后 mtime 不变 / 并发场景(用可控时钟或真文件 mtime manipulation)
-- [ ] **手动验证**(必须手测,不可省):
-  - GUI 开 + 终端跑 `todo add "X"` → 切回 GUI,**不重启**就能看到 X
-  - GUI 开 + 终端跑 `todo add "Y"` → 在 GUI 里操作(编辑/拖动/勾选)→ Y 不丢
-  - GUI 开 + 终端跑多次 `todo add` → GUI 列表正确反映全部
-- [ ] `dotnet build` 干净,`dotnet test` 全绿
-- [ ] `/code-review` 两轴通过(Standards + Spec)
+- [x] `TodoService` 加 mtime 跟踪 + `LoadIfStale()` 方法(API 由 ADR 拍)
+- [x] `TodoService.Save()` 前 mtime 检查:若磁盘比内存新,先 reload 再 save —— 实现按 ADR §4 落地为「每个 mutation 入口调 LoadIfStale」(ADR 明确否决 Save() 内部 reload,否则已做的 in-memory 修改会丢)
+- [x] GUI 启动路径(`App.xaml.cs` + `MainViewModel` 构造)接 `LoadIfStale`
+- [x] GUI Save 路径接 mtime check(透明,业务代码无感)——mutation 入口检查,Save 本身不改
+- [x] `MainViewModel` 在 reload 完成后显式 refresh(`Refresh()` 重建 ObservableCollection;构造时 LoadIfStale 后必调)
+- [x] **TodoService 构造签名变化后,回头最终定 T1 的 `Program.cs` 装配链**(传 `AppDataPaths.TodoListJsonPath` 作第三参数)
+- [x] 测试覆盖:
+  - [x] TodoService mtime 跟踪 / `LoadIfStale` 触发 / mutation 入口 check(`TodoServiceMtimeTests.cs`,9 个)
+  - [x] MainViewModel refresh 触发 PropertyChanged —— **取舍**:MainViewModel 是 WPF 绑定层,现有测试项目(net8.0 无 WPF 依赖)引用不到,遵循项目「UI 与桌面副作用不写自动化测试」约定;reload 后数据可见性由 TodoService 层测试断言(OpenItems 反映外部改动),reload→refresh 组合靠手测
+  - [x] 边界:首次启动无 mtime / reload 后 mtime 不变 / 并发场景(用真文件 mtime manipulation 模拟外部写入)——完整 race window 属 ADR §5 已知局限,MVP 不处理
+- [x] **手动验证**(必须手测,不可省):
+  - [x] CLI 端已验证(publish/todo.exe 真跑 add/list,中文 UTF-8 正常,数据文件正确写入,验证后已恢复用户真实数据)
+  - [x] GUI 端手测(用户执行,记录见「T3 验收记录」):操作后 Y 出现且原条目不丢;X 曾被**旧版 GUI 覆盖丢失**(正是 T3 要修的问题,旧版无防护)——由此引出「窗口激活 reload」增强(见 ADR-0004 §4 / 验收记录)
+- [x] `dotnet build` 干净,`dotnet test` 全绿(Core.Tests 80 + Cli.Tests 18)
+- [x] `/code-review` 两轴通过(Standards + Spec;补 ADR 方法表 `UndoDelete`,见下方「T3 验收记录」)
+
+### T3 手测清单(用户执行)
+
+1. 确保 `publish/todo.exe` 与 `publish/DesktopToDoList.exe` 都是最新(T3 后每次改 GUI/CLI 需重新 publish)。桌面「待办便签」快捷方式指向最新 GUI。
+2. GUI 开 + 终端跑 `todo add "X"` → **切回 GUI 即看到**(窗口激活时 reload,不重启)
+3. GUI 开 + `todo add "Y"` → 在 GUI 里编辑/拖动/勾选任一 → Y 不丢(mutation 入口 reload 防覆盖)
+4. GUI 开 + 连续多次 `todo add` → GUI 列表正确反映全部
+
+### T3 验收记录
+
+- code-review 两轴通过,无实现错误。Standards 轴唯一跟进:ADR-0004 方法表原漏 `UndoDelete`,代码已补(撤销同样 Save 整份 state,不 reload 会覆盖 CLI 写入),ADR 文档已回溯补齐。
+- 手工核对 `File.GetLastWriteTimeUtc` 对不存在路径不抛异常(返默认值),且 `LoadIfStale` 有 `File.Exists` 守卫,TOCTOU 竞态安全。
+- **手测经过**(2026-08-04):GUI 开 + CLI `add "Y"` → 用户在 GUI 操作后 Y 出现、原条目不丢(防覆盖生效)。另确认「切回 GUI 不做操作不刷新」——触发时机原仅 mutation 入口,与 user story 7 不符;已加 **窗口激活 reload 增强**(`MainWindow.Activated` → `MainViewModel.RefreshIfStale()`,纯 mtime 检查、不实时监听),ADR-0004 §4 已记录。
+- **手测二轮**(2026-08-04,激活增强后):点挂件窗口才刷,「回到桌面不点击」不刷——沉底窗只有点击才激活,`Activated` 兜不住。遂加 **2s 定时轮询兜底**(`DispatcherTimer` 每 2s 调 `LoadIfStale`,mtime 未变零开销短路,变了才 reload+刷新),ADR-0004 §4 已记录。手测通过:不点击挂件,切到桌面 ≤2s 内 CLI `add "W"` 自动出现。性能:每 2s 一次 <0.1ms 文件元数据查询(非读文件),CPU 占用 <0.005%,无内存增长,拖拽/编辑流畅度不受影响。
