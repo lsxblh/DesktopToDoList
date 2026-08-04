@@ -26,4 +26,10 @@ public sealed class Item
     /// 未解决时为 null；从归档恢复为未解决时清回 null。
     /// </summary>
     public DateTime? ResolvedAt { get; set; }
+
+    /// <summary>
+    /// 来源：GUI 手动添加（默认）或 CLI/agent 添加。GUI 不显示；CLI 据此限制删除权限。
+    /// 旧数据文件无此字段 → 反序列化回 Manual。
+    /// </summary>
+    public ItemSource Source { get; set; } = ItemSource.Manual;
 }

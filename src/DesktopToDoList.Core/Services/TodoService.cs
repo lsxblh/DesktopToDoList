@@ -114,8 +114,9 @@ public sealed class TodoService
     /// <summary>
     /// 添加一条未解决条目。空/纯空白文本被拒绝（返回 null，不新增）。
     /// 新条目插入未解决列表顶部（次序值小于当前所有条目）。添加后持久化。
+    /// <paramref name="source"/> 默认 Manual（GUI 路径）；CLI 显式传 Agent 供删除权限判定。
     /// </summary>
-    public Item? AddItem(string text)
+    public Item? AddItem(string text, ItemSource source = ItemSource.Manual)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -133,7 +134,8 @@ public sealed class TodoService
             Id = Guid.NewGuid(),
             Text = text,
             Status = ItemStatus.Open,
-            Order = minOrder - 1.0
+            Order = minOrder - 1.0,
+            Source = source
         };
 
         _state.Items.Add(item);

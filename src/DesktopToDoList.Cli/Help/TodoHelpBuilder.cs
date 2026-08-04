@@ -44,14 +44,18 @@ public sealed class TodoHelpBuilder : HelpBuilder
         w.WriteLine("  自动化工具 / agent / 脚本。需要结构化 JSON 输出来程序化解析。");
         w.WriteLine("  真人日常管理请用桌面 app（todo.exe 不是为交互式体验设计）。");
         w.WriteLine();
+        w.WriteLine("权限边界:");
+        w.WriteLine("  agent 只能 add(添加) 与 list(查看);勾掉任务由用户本人在 GUI 完成。");
+        w.WriteLine("  delete 是写错了要重写的兜底,仅可删 agent 添加的未解决条目,不可逆、无确认。");
+        w.WriteLine();
         w.WriteLine("数据文件:");
         w.WriteLine($"  {AppDataPaths.TodoListJsonPath}");
-        w.WriteLine("  GUI 与 CLI 共享此文件；任何一方的修改另一方下次启动生效（GUI 一致性 C 后续工单处理）。");
+        w.WriteLine("  GUI 与 CLI 共享此文件;任一方修改,另一方 ≤2s 自动刷新(无需重启)。");
         w.WriteLine();
         w.WriteLine("退出码:");
         w.WriteLine("  0  成功");
-        w.WriteLine("  1  业务参数错（如空文本）");
-        w.WriteLine("  2  基础设施错（IO / 不可预期异常）");
+        w.WriteLine("  1  业务参数错:E_ARG_EMPTY / E_ID_NOT_FOUND / E_ID_AMBIGUOUS / E_NOT_OPEN / E_SOURCE_MISMATCH");
+        w.WriteLine("  2  基础设施错:E_IO_READ / E_IO_WRITE / E_UNEXPECTED");
         w.WriteLine();
     }
 }

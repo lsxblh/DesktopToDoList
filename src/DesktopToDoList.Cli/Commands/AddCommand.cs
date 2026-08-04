@@ -3,12 +3,13 @@ using System.CommandLine.Invocation;
 using System.CommandLine.IO;
 using System.IO;
 using DesktopToDoList.Cli.Protocol;
+using DesktopToDoList.Core.Model;
 using DesktopToDoList.Core.Services;
 
 namespace DesktopToDoList.Cli.Commands;
 
 /// <summary>
-/// <c>todo add "&lt;text&gt;"</c> —— 在未解决列表顶部插入一条新条目。
+/// <c>todo add "&lt;text&gt;"</c> —— 在未解决列表顶部插入一条新条目（来源标记为 <c>agent</c>）。
 /// <para>
 /// <b>退出码</b>（spec 决策 6）：
 /// <list type="bullet">
@@ -61,7 +62,7 @@ public sealed class AddCommand
         Core.Model.Item? item;
         try
         {
-            item = _service.AddItem(text);
+            item = _service.AddItem(text, ItemSource.Agent);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

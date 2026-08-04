@@ -163,4 +163,17 @@ public class AddCommandTests
         Assert.Empty(stdout.ToString());
         Assert.Equal(0, store.SaveCount);
     }
+
+    [Fact]
+    public void Add_Success_OutputsSourceAgent()
+    {
+        // CLI 通道添加的条目来源固定标记为 agent（决策：来源按入口分），
+        // agent 凭 list 输出里的 source 判断哪些条目可删。
+        var (cmd, stdout, _, _, service) = NewCommand();
+
+        cmd.Handle("查 Rust 生命周期");
+
+        Assert.Contains("\"source\": \"agent\"", stdout.ToString());
+        Assert.Equal(ItemSource.Agent, service.OpenItems.Single().Source);
+    }
 }

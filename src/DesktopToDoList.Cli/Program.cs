@@ -59,6 +59,7 @@ public static class Program
 
         root.AddCommand(AddCommand.Build(service));
         root.AddCommand(ListCommand.Build(service));
+        root.AddCommand(DeleteCommand.Build(service));
 
         return root;
     }

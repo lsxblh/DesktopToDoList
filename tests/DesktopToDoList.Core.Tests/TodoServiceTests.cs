@@ -941,4 +941,30 @@ public class TodoServiceTests
         Assert.Equal(4, service.OpenItems.Count);
         Assert.Equal(ArchiveDefaults.MaxArchived, service.ResolvedItems.Count);
     }
+
+    // ---- CLI v0.1:条目来源(Manual / Agent) ----
+
+    [Fact]
+    public void AddItem_DefaultSource_IsManual()
+    {
+        var service = NewService(out var store);
+
+        var item = service.AddItem("某条");
+
+        Assert.NotNull(item);
+        Assert.Equal(ItemSource.Manual, item!.Source);
+        Assert.Equal(ItemSource.Manual, store.LastSaved!.Items.Single().Source);
+    }
+
+    [Fact]
+    public void AddItem_AgentSource_SetsAgent()
+    {
+        var service = NewService(out var store);
+
+        var item = service.AddItem("某条", ItemSource.Agent);
+
+        Assert.NotNull(item);
+        Assert.Equal(ItemSource.Agent, item!.Source);
+        Assert.Equal(ItemSource.Agent, store.LastSaved!.Items.Single().Source);
+    }
 }

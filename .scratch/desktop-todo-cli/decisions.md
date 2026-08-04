@@ -20,15 +20,17 @@
 - `edit <id前缀>`
 - `list --open` / `--all` / `--resolved`(只有裸 `list`)
 
-## 决策 2:delete 命令语义(留作未来,不在 MVP)
+## 决策 2:delete 命令语义(已在 v0.1 落地,权限细节由决策 16 修订)
 
-**拍板**:**硬删,不可逆**。help 文本明示"不可逆",删前给 `y/N` 二次确认兜底。
+**拍板**:**硬删,不可逆**。help 文本明示"不可逆"。
 
 **理由**:
 - CLI 没有 GUI 撤销条,软删+内存引用对 CLI 无意义
 - 跟日常 unix CLI 习惯一致(`rm` 类)
 
-**触发条件**:`delete` 命令被加入时,直接按本条执行,无需再问。
+**v0.1 修订**(用户拍板,见决策 16):**取消 `y/N` 二次确认**,改为「即发即删」——来源校验(只能删 agent 加的未解决条目)是第一道且唯一的防线。
+
+**触发条件**:`delete` 命令被加入时按决策 16 的完整语义执行。
 
 ## 决策 3:GUI ↔ CLI 数据一致性策略(本期关键,已升级)
 
@@ -239,3 +241,40 @@
 
 **未来如要再调**:
 - 仍走 decisions.md 加新决策 + 在 `CoreJson.cs` 注释里同步更新。
+
+---
+
+## 决策 16:AI 权限边界 —— resolve 永不入 CLI,delete 仅限 agent+open 兜底(v0.1 落地)
+
+**拍板**:
+- **`resolve`(勾掉)永不做进 CLI**。任务完成勾掉是用户本人的仪式/权利,agent 代劳即剥夺。spec 里原本 planned 的 v0.1 `resolve <id>` **正式砍掉**。
+- **`delete` 是「写错了要重写」的被迫让步兜底**,仅限 **agent 来源 + 未解决** 条目:
+  - 非 agent 来源(用户 GUI 亲手写的)→ 拒绝 `E_SOURCE_MISMATCH`,exit 1
+  - 已解决条目(用户完成的东西)→ 拒绝 `E_NOT_OPEN`(spec §E 预留码转正),exit 1
+- **即发即删、无交互 y/N 确认**(修订决策 2)。来源校验是第一道且唯一的防线;`--confirm` flag 对脚本化 agent 只是多敲个常量,意义有限。
+- 校验顺序:**先 `E_NOT_OPEN` 再 `E_SOURCE_MISMATCH`**(已解决无条件拒绝)。
+
+**理由**:
+- 用户产品原则:删除是唯一让步,只有「AI 写错了需要重写」才允许;勾掉永远归用户本人。
+- 来源按**入口**分:CLI 加 = agent,GUI 加 = manual。用户偶尔手敲 CLI 也算 agent(已接受)——CLI 通道整体视为 agent 通道。
+
+**实现落点**:权限校验在 CLI 命令层(`DeleteCommand`);Core 的 `DeleteItem` 保持通用——共享、GUI 垃圾桶有权删任意条目(用户是主人)、`UndoDelete` 原样复用 Item 对象。
+
+## 决策 17:ItemSource 来源字段(领域模型 + schema 前向兼容)
+
+**拍板**:`Item` 加 `Source` 属性,枚举 `ItemSource { Manual, Agent }`,默认 `Manual`。JSON 经 CoreJson.Options 的 JsonStringEnumConverter 序列化为 `"Manual"` / `"Agent"`(PascalCase,与 Status 一致)。
+- `TodoService.AddItem(text, source = ItemSource.Manual)` 可选参数:GUI 与现有测试零改动、CLI 显式传 `Agent`。
+- CLI 输出层 `ItemDto` 加 `"source": "manual" | "agent"`(lowercase,与 status 同法),agent 凭它判断哪些条目可删。
+- GUI **不显示** source(字段只给 CLI/JSON 用)。
+- 旧数据文件无此字段 → 反序列化回 `Manual`(backward compat,JsonStateStore 缺字段保留默认值)。
+
+**已知取舍**:旧 GUI v1.0.0 进程整份重写会**剥掉全部 source 字段**(deserialize 丢未知属性 → reserialize 不含)→ agent 条目来源丢失、日后不可删。缓解:用户日常用最新 publish 的 GUI;但「旧 GUI 还开着 + 新 CLI」跨版本混用存在此风险,接受。
+
+## 决策 18:delete 的 id 寻址 —— 唯一前缀匹配(spec §E 预留码转正)
+
+**拍板**:`delete <id>` 支持完整 GUID 精确 + **唯一前缀**匹配(agent 复制 list 输出的前几位即可)。
+- 匹配范围:**未解决 + 归档全列表**(须查 ResolvedItems,否则已解决条目会误报 NOT_FOUND)。
+- 空/空白 id → `E_ARG_EMPTY`;完整 GUID 不存在 → `E_ID_NOT_FOUND`(不落前缀匹配);前缀命中多条 → `E_ID_AMBIGUOUS`;前缀无命中 → `E_ID_NOT_FOUND`。均 exit 1。
+- 大小写不敏感(OrdinalIgnoreCase)。
+- 实现:`Commands/IdResolver.cs` internal 纯函数,可单测。
+- 成功 → 返回被删 ItemDto(含 source)回显,exit 0。

@@ -90,4 +90,39 @@ public class JsonStateStoreTests : IDisposable
         Assert.True(File.Exists(_path));
         Assert.False(File.Exists(_path + ".tmp"));
     }
+
+    // ---- CLI v0.1:来源字段持久化 + backward compat ----
+
+    [Fact]
+    public void SaveThenLoad_RoundTripsSource()
+    {
+        var store = new JsonStateStore(_path);
+        var state = new AppState
+        {
+            Items =
+            {
+                new Item { Id = Guid.NewGuid(), Text = "agent 加的", Status = ItemStatus.Open, Order = -1, Source = ItemSource.Agent }
+            }
+        };
+
+        store.Save(state);
+        var loaded = store.Load();
+
+        Assert.Single(loaded.Items);
+        Assert.Equal(ItemSource.Agent, loaded.Items[0].Source);
+    }
+
+    [Fact]
+    public void Load_JsonWithoutSourceField_DefaultsToManual()
+    {
+        // 旧版 GUI 写出的磁盘文件没有 Source 字段 → 反序列化应回退 Manual（backward compat）。
+        File.WriteAllText(_path,
+            "{\"Items\": [{\"Id\": \"11111111-1111-1111-1111-111111111111\", \"Text\": \"旧条目\", \"Status\": \"Open\", \"Order\": 0}]}");
+        var store = new JsonStateStore(_path);
+
+        var state = store.Load();
+
+        Assert.Single(state.Items);
+        Assert.Equal(ItemSource.Manual, state.Items[0].Source);
+    }
 }

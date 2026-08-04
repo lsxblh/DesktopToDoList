@@ -106,3 +106,29 @@ CLI 让各类 agent 帮用户管理 todo(增删改查勾);MVP 仅 `add` + `list`
 - 手工核对 `File.GetLastWriteTimeUtc` 对不存在路径不抛异常(返默认值),且 `LoadIfStale` 有 `File.Exists` 守卫,TOCTOU 竞态安全。
 - **手测经过**(2026-08-04):GUI 开 + CLI `add "Y"` → 用户在 GUI 操作后 Y 出现、原条目不丢(防覆盖生效)。另确认「切回 GUI 不做操作不刷新」——触发时机原仅 mutation 入口,与 user story 7 不符;已加 **窗口激活 reload 增强**(`MainWindow.Activated` → `MainViewModel.RefreshIfStale()`,纯 mtime 检查、不实时监听),ADR-0004 §4 已记录。
 - **手测二轮**(2026-08-04,激活增强后):点挂件窗口才刷,「回到桌面不点击」不刷——沉底窗只有点击才激活,`Activated` 兜不住。遂加 **2s 定时轮询兜底**(`DispatcherTimer` 每 2s 调 `LoadIfStale`,mtime 未变零开销短路,变了才 reload+刷新),ADR-0004 §4 已记录。手测通过:不点击挂件,切到桌面 ≤2s 内 CLI `add "W"` 自动出现。性能:每 2s 一次 <0.1ms 文件元数据查询(非读文件),CPU 占用 <0.005%,无内存增长,拖拽/编辑流畅度不受影响。
+
+---
+
+## T4 — `delete` 兜底删除(agent 来源受限)
+
+**What to build**:新增 `todo delete "<id>"`。产品原则(决策 16):AI 只能加/看,**勾掉是用户本人权利**(CLI 不做 resolve,spec 原 planned 的 resolve 砍掉);删除是「写错了要重写」的被迫让步,仅限 **agent 来源 + 未解决** 条目,即发即删、无 y/N 确认。来源按入口分(CLI=agent / GUI=manual),GUI 不显示来源字段。Item 加 `Source`(决策 17);id 唯一前缀匹配(决策 18)。
+
+**Blocked by**:T1 + T2(协议与命令骨架就位)
+
+### Acceptance criteria
+
+- [ ] `Item` 加 `Source` 属性(`ItemSource { Manual, Agent }`,默认 Manual,旧文件反序列化回 Manual);`AddItem(string text, ItemSource source = Manual)` 可选参——CLI 显式传 Agent,GUI 与现有测试零改动
+- [ ] `ItemDto` 输出加 `"source": "manual" | "agent"`(lowercase,与 status 同法)
+- [ ] `todo delete "<id>"`:
+  - 调 `TodoService.DeleteItem(id)`(Core 已有,硬删即发即删)
+  - 成功 → stdout 缩进 JSON `{"ok":true,"data":<被删 Item>}`,exit 0
+  - 空/空白 id → `E_ARG_EMPTY`;无命中 → `E_ID_NOT_FOUND`;前缀命中多条 → `E_ID_AMBIGUOUS`;目标已解决 → `E_NOT_OPEN`;目标非 agent 来源 → `E_SOURCE_MISMATCH`;均 exit 1
+  - id 唯一前缀匹配(完整 GUID 精确优先,OrdinalIgnoreCase;匹配范围 = OpenItems + ResolvedItems 全列表),`IdResolver` internal 纯函数
+  - 校验顺序:**先 `E_NOT_OPEN` 再 `E_SOURCE_MISMATCH`**(已解决无条件拒绝)
+- [ ] `Program.cs` 注册 delete;`TodoHelpBuilder` 退出码表补 5 个业务错码 + 权限边界说明(agent 只能 add/list/delete 自己的未解决条目;勾掉归用户)
+- [ ] 测试覆盖(Core 4 + Cli 17 = 总 120):
+  - Core:`AddItem_DefaultSource_IsManual` / `AddItem_AgentSource_SetsAgent`;`JsonStateStore` source 往返 + 旧 JSON 缺字段回退 Manual
+  - Cli:`Add_Success_OutputsSourceAgent`;`IdResolverTests`(精确/唯一前缀/大小写/歧义/无命中/空);`DeleteCommandTests`(成功完整 GUID / 成功唯一前缀 / 空 id / 未知 id / 歧义 / 已解决 / 非 agent / 读失败 / 写失败,拒绝路径断言 SaveCount 不变)
+- [ ] `dotnet build` 干净,`dotnet test` 全绿(Core 85 + Cli 35)
+- [ ] `/code-review` 两轴通过(Standards + Spec)
+- [ ] 手测(GUI 开 + 终端):`todo add "X"` → GUI ≤2s 出现、数据文件该条 `"Source": "Agent"`;`todo delete <前缀>` 删成功、GUI ≤2s 消失;删 manual 条目 → `E_SOURCE_MISMATCH`;勾掉后再删 → `E_NOT_OPEN`;乱 id → `E_ID_NOT_FOUND`;过短前缀 → `E_ID_AMBIGUOUS`;GUI 垃圾桶删 agent 条目不受限、GUI 看不到来源字段

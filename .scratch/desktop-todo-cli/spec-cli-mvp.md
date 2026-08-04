@@ -60,8 +60,8 @@
 
 ### 留待未来(本期不做,但 MVP 设计要为这些场景预留)
 
-- 作为 agent,我希望能把条目标记为已解决
-- 作为 agent,我希望删除一条条目
+- ~~作为 agent,我希望能把条目标记为已解决~~ —— **永不支持**(决策 16:勾掉是用户本人权利,CLI 不做 resolve)
+- ~~作为 agent,我希望删除一条条目~~ —— **已实现**(v0.1 `delete`,仅限 agent 来源 + 未解决,见决策 16/18)
 - 作为 agent,我希望编辑一条条目的文本
 - 作为 agent,我希望看到归档区(已解决条目)
 - 作为 agent,我希望重排条目
@@ -108,6 +108,7 @@
 |---|---|---|
 | `add` | `todo add "<text>"` | 调 `TodoService.AddItem(text)`;成功返 `{"ok":true,"data":<Item>}` + exit 0;空文本返 error + exit 1 |
 | `list` | `todo list` | 调 `TodoService.OpenItems`;成功返 `{"ok":true,"data":[<Item>...]}` + exit 0;**通常不失败**(JSON 损坏走 `JsonStateStore` 降级返空数组);IO 读失败(权限/磁盘满/文件锁)触发 `E_IO_READ` + exit 2 |
+| `delete` | `todo delete "<id>"` | 兜底删除(决策 16):仅删 **agent 来源 + 未解决** 条目,即发即删不可逆;id 支持唯一前缀匹配(决策 18);成功返被删 `Item` + exit 0;无命中/歧义/非 agent/已解决返 error + exit 1 |
 
 **全局 flag**(自审补 4+5):
 
@@ -116,7 +117,7 @@
 | `--help` / `-h` | 输出**自定义** help 文本(自审补 4):四段——这是给 agent 用的 CLI / 数据文件在哪 / 退出码含义 / 完整命令清单。不用 `System.CommandLine` 默认技术输出 |
 | `--version` | 输出 `1.0.0` 格式版本号(用 `System.CommandLine` 的 `VersionOption`,自审补 5) |
 
-**MVP 不做**:`resolve` / `edit` / `delete` / `reorder` / `list --all` / `list --resolved`(决策 1 / 11)
+**MVP 不做**:`edit` / `reorder` / `list --all` / `list --resolved`;**`resolve` 永不入 CLI**(决策 16,勾掉归用户本人)
 
 ### D. JSON 协议(决策 4/5/6/12)
 
@@ -131,7 +132,8 @@
     "text": "查 Rust 生命周期",
     "status": "open",
     "order": -7,
-    "resolvedAt": null
+    "resolvedAt": null,
+    "source": "agent"
   }
 }
 ```
@@ -141,7 +143,8 @@
 {
   "ok": true,
   "data": [
-    {"id": "...", "text": "...", "status": "open", "order": -7, "resolvedAt": null},
+    {"id": "...", "text": "...", "status": "open", "order": -7, "resolvedAt": null, "source": "manual"},
+    {"id": "...", "text": "...", "status": "open", "order": -7, "resolvedAt": null, "source": "agent"},
     ...
   ]
 }
@@ -166,6 +169,7 @@
 | `status` | enum | `"open"` / `"resolved"`;**MVP 恒 `"open"`**,字段仍返(下轮 resolve 后会变,不返即 schema 漂移) |
 | `order` | number | double,`OpenItems` 排序用 |
 | `resolvedAt` | string \| null | ISO 8601;**MVP 恒 `null`** |
+| `source` | enum | `"manual"` / `"agent"`(决策 17)。来源按入口:CLI 加 = `agent`、GUI 加 = `manual`。agent 凭它判断哪些条目可删;GUI 不显示此字段 |
 
 **不发明**:`--json` / `--format` / `--quiet`(JSON 是唯一输出);不返 `createdAt`(领域模型没这字段)。
 
@@ -174,13 +178,11 @@
 | 退出码 | 含义 | 本期 error code |
 |---|---|---|
 | 0 | 成功 | (无 error) |
-| 1 | 业务参数错 | `E_ARG_EMPTY`(空/纯空白文本) |
+| 1 | 业务参数错 | `E_ARG_EMPTY`(空/纯空白文本);`E_ID_NOT_FOUND`(delete 无匹配 id);`E_ID_AMBIGUOUS`(delete 前缀命中多条);`E_NOT_OPEN`(delete 目标已解决);`E_SOURCE_MISMATCH`(delete 目标非 agent 来源) |
 | 2 | 基础设施错 | `E_IO_READ` / `E_IO_WRITE`(读/写 JSON 失败);`E_UNEXPECTED`(未预期异常) |
 
-**未来 error code 预留位**(本期不实现,下轮 v0.1+ 用,避免届时加新码破坏 schema):
-- `E_ID_NOT_FOUND` —— `resolve` / `edit` / `delete` 找不到匹配 id
-- `E_ID_AMBIGUOUS` —— ID 前缀匹配命中多条
-- `E_NOT_OPEN` / `E_NOT_RESOLVED` —— 操作要求的当前状态不匹配
+**未来 error code 预留位**(尚未实现,届时加,避免破坏 schema):
+- `E_NOT_RESOLVED` —— 操作要求的已解决状态不匹配(若下轮加相关命令)
 - `E_TEXT_TOO_LONG` —— 长度超限(若下轮加)
 
 ### F. CLI 内部架构(决策 13/14)
@@ -204,7 +206,7 @@
 - **haiku 审查遗留**(在 ADR 那一轮必须拍):
   - mtime 100ms 粒度 + 跨进程 race(NTFS)
   - JSON 损坏时是否给 agent 警告(`warnings` 字段 or 非致命 error code)
-  - ID 前缀歧义(v0.1 resolve 时拍)
+  - ID 前缀歧义(**已在 v0.1 delete 拍**,决策 18)
 
 ### H. 边界行为(决策 8)
 
@@ -277,7 +279,7 @@ CLI 测 `E_IO_READ` / `E_IO_WRITE` 需要 store 抛异常。`FakeStateStore` 必
 
 **明确不做**:
 
-- ❌ `resolve` / `edit` / `delete` / `reorder` 命令(决策 1)
+- ❌ `resolve`(**永不入 CLI**,决策 16)/ `edit` / `reorder` 命令(决策 1)
 - ❌ `list --open` / `--all` / `--resolved`(MVP 不上)
 - ❌ `--json` / `--format` / `--quiet` / `--verbose` flag(JSON 是唯一输出)
 - ❌ `todo watch` / 流式更新
@@ -294,7 +296,7 @@ CLI 测 `E_IO_READ` / `E_IO_WRITE` 需要 store 抛异常。`FakeStateStore` 必
 - reload 触发时机(启动 + Save 前 / 还是更细粒度)
 - NTFS 100ms mtime 粒度的应对(单次检查 / 多次重试 / 退到文件锁)
 - JSON 损坏时给 agent 的信号方式(`warnings` 字段 / 非致命 error code / 静默)
-- ID 前缀歧义处理(v0.1 加 resolve 时拍,error code 已在决策 6 预留)
+- ID 前缀歧义处理(**已在 v0.1 delete 拍**:决策 18,`E_ID_AMBIGUOUS` 转正)
 
 **留给未来 CLI 轮次**:
 
@@ -316,7 +318,7 @@ CLI 测 `E_IO_READ` / `E_IO_WRITE` 需要 store 抛异常。`FakeStateStore` 必
 - 沿用 `DesktopToDoList.Core`(`TodoService` + `JsonStateStore`)的"测试接缝"约定
 - 沿用 ADR-0002 的"单文件 + 原子写"约束(CLI 不得自己造写盘逻辑)
 - 沿用 `TodoService.AddItem` 的"空/纯空白拒绝"约束(CLI 不绕过)
-- 沿用 `Item` 字段模型(id GUID / text / status / order / resolvedAt),**不发明新字段**
+- 沿用 `Item` 字段模型(id GUID / text / status / order / resolvedAt;v0.1 加 `Source` 来源字段,见决策 17),**不发明其他新字段**
 - 沿用项目"中文回复,代码/路径/命令保持英文"
 - 沿用 `CONTEXT.md` 术语:条目 / 未解决 / 已解决 / 归档区 / 排序 / 设置 / 桌面小组件 / 开机自启 等
 

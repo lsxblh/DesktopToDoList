@@ -30,4 +30,9 @@
     <PackageReference Include="System.CommandLine" Version="2.0.0-beta4.22272.1" />
   </ItemGroup>
 
+  <!-- IdResolver 是 internal 纯函数 helper，开放给测试项目直接测其解析规则 -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="DesktopToDoList.Cli.Tests" />
+  </ItemGroup>
+
 </Project>
